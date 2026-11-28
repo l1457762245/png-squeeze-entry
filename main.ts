@@ -720,18 +720,69 @@ function writeFixedBlock(w: BitWriter, items: Items, s: number, e: number, isLas
   w.write(litCode.rev[256], litLen[256]);
 }
 
+// Module-level DP scratch for shortestPath, reused across passes/images
+// (0a). Grown only, never shrunk; sizes depend only on input lengths, so
+// deterministic. Per call: head is filled with -1 and dp with INF; prev
+// needs no fill (chain links are only followed from head, which holds only
+// positions inserted in this call, whose prev was set in this call);
+// prevPos/prevLen/prevDist are only read for reached positions, which were
+// set when dp was updated.
+let spCap = 0;
+let spHashCap = 0;
+let spHead = new Int32Array(0);
+let spPrev = new Int32Array(0);
+let spDp = new Int32Array(0);
+let spPrevPos = new Int32Array(0);
+let spPrevLen = new Uint16Array(0);
+let spPrevDist = new Int32Array(0);
+// 4-byte multiplicative (Fibonacci) hash for match finding (#3). b3 is 0
+// when i+3 is past the end, so the insert and search sites agree.
+function hashPos(data: Uint8Array, i: number, n: number): number {
+  const b3 = i + 3 < n ? data[i + 3] : 0;
+  const w = data[i] | (data[i + 1] << 8) | (data[i + 2] << 16) | (b3 << 24);
+  return (Math.imul(w, 0x9e3779b1) >>> 15) & 0x1ffff;
+}
+
+// Frontier scratch for shortestPath (length/distance pairs, ascending in
+// both; at most 6 collected during the walk plus the longest match).
+const spFL = new Int32Array(8);
+const spFD = new Int32Array(8);
+
+function spEnsure(n: number, hashSize: number): void {
+  if (n + 1 > spCap) {
+    spCap = n + 1;
+    spPrev = new Int32Array(n);
+    spDp = new Int32Array(n + 1);
+    spPrevPos = new Int32Array(n + 1);
+    spPrevLen = new Uint16Array(n + 1);
+    spPrevDist = new Int32Array(n + 1);
+  }
+  if (hashSize > spHashCap) {
+    spHashCap = hashSize;
+    spHead = new Int32Array(hashSize);
+  }
+}
+
 // Shortest-path optimal parsing of `data` under the given per-symbol costs.
-// Returns the item sequence (literals and matches).
+// Returns the item sequence (literals and matches). When `frontier` is
+// true the full Pareto-frontier length loop runs (all lengths to the longest
+// match); otherwise the cheap two-pair loop (3..64 + full length) runs — the
+// frontier loop is ~3x the DP time, so it runs only on the final pass, whose
+// items are the ones actually encoded.
 function shortestPath(
   data: Uint8Array,
   litCost: Int32Array,
   lenCost: Int32Array,
   distCost: Int32Array,
+  frontier: boolean,
+  chainCap: number,
 ): Items {
   const n = data.length;
-  const HASH_SIZE = 1 << 16;
-  const head = new Int32Array(HASH_SIZE).fill(-1);
-  const prev = new Int32Array(n).fill(-1);
+  const HASH_SIZE = 1 << 17;
+  spEnsure(n, HASH_SIZE);
+  const head = spHead;
+  const prev = spPrev;
+  head.fill(-1);
   // Chains are built incrementally: position i is inserted only after its own
   // DP step, so a match search at i sees only positions < i (a match may
   // never reference the current or a future position).
@@ -747,10 +798,11 @@ function shortestPath(
     return l;
   };
   const INF = 0x3fffffff;
-  const dp = new Int32Array(n + 1).fill(INF);
-  const prevPos = new Int32Array(n + 1);
-  const prevLen = new Uint16Array(n + 1);
-  const prevDist = new Int32Array(n + 1);
+  const dp = spDp;
+  const prevPos = spPrevPos;
+  const prevLen = spPrevLen;
+  const prevDist = spPrevDist;
+  dp.fill(INF);
   dp[0] = 0;
   for (let i = 0; i < n; i++) {
     const base = dp[i];
@@ -762,15 +814,16 @@ function shortestPath(
         prevLen[i + 1] = 0;
       }
       if (i + 3 <= n) {
-        const h = ((data[i] << 10) ^ (data[i + 1] << 5) ^ data[i + 2]) & (HASH_SIZE - 1);
+        const h = hashPos(data, i, n);
         let cand = head[h];
         let bestLen = 0;
         let bestDist = 0;
         let nearLen = 0;
         let nearDist = 0;
         let count = 0;
+        let fCount = 0;
         const maxLen = Math.min(258, n - i);
-        while (cand >= 0 && count < 112) {
+        while (cand >= 0 && count < chainCap) {
           const dist = i - cand;
           if (dist > 32768) break;
           if (data[cand] === data[i] && data[cand + 1] === data[i + 1] && data[cand + 2] === data[i + 2]) {
@@ -779,6 +832,11 @@ function shortestPath(
               if (l > bestLen) {
                 bestLen = l;
                 bestDist = dist;
+                if (fCount < 6) {
+                  spFL[fCount] = l;
+                  spFD[fCount] = dist;
+                  fCount++;
+                }
               }
               if (dist <= 256 && l > nearLen) {
                 nearLen = l;
@@ -790,6 +848,11 @@ function shortestPath(
               if (l > bestLen) {
                 bestLen = l;
                 bestDist = dist;
+                if (fCount < 6) {
+                  spFL[fCount] = l;
+                  spFD[fCount] = dist;
+                  fCount++;
+                }
               }
               if (dist <= 256 && l > nearLen) {
                 nearLen = l;
@@ -801,76 +864,135 @@ function shortestPath(
           cand = prev[cand];
           count++;
         }
-        const consider = (L: number, D: number): void => {
-          if (L < 3) return;
-          const dc = distCost[D];
-          const upto = Math.min(L, n - i, 64);
-          for (let l = 3; l <= upto; l++) {
-            const c = base + lenCost[l] + dc;
-            if (c < dp[i + l]) {
-              dp[i + l] = c;
-              prevPos[i + l] = i;
-              prevLen[i + l] = l;
-              prevDist[i + l] = D;
-            }
+        if (frontier) {
+          // The frontier cap may have cut the longest match; make sure it is
+          // represented (it is the pair the old code always considered).
+          if (bestLen >= 3 && (fCount === 0 || spFL[fCount - 1] < bestLen)) {
+            spFL[fCount] = bestLen;
+            spFD[fCount] = bestDist;
+            fCount++;
           }
-          const full = Math.min(L, n - i);
-          if (full > 64) {
-            const c = base + lenCost[full] + dc;
-            if (c < dp[i + full]) {
-              dp[i + full] = c;
-              prevPos[i + full] = i;
-              prevLen[i + full] = full;
-              prevDist[i + full] = D;
+          // One length loop over the frontier ranges (#1 + #2): pair k covers
+          // lengths (prevL, fL[k]] at distance fD[k]. Per-length costs are
+          // <= the old two-pair costs everywhere, so the DP can only improve
+          // under its own cost model.
+          let prevL = 2;
+          for (let k = 0; k < fCount; k++) {
+            const L = spFL[k];
+            const dc = distCost[spFD[k]];
+            const upto = Math.min(L, n - i);
+            for (let l = prevL + 1; l <= upto; l++) {
+              const c = base + lenCost[l] + dc;
+              if (c < dp[i + l]) {
+                dp[i + l] = c;
+                prevPos[i + l] = i;
+                prevLen[i + l] = l;
+                prevDist[i + l] = spFD[k];
+              }
             }
+            if (L > prevL) prevL = L;
           }
-        };
-        consider(bestLen, bestDist);
-        if (nearDist !== 0 && nearDist !== bestDist) consider(nearLen, nearDist);
+        } else {
+          const consider = (L: number, D: number): void => {
+            if (L < 3) return;
+            const dc = distCost[D];
+            const upto = Math.min(L, n - i, 64);
+            for (let l = 3; l <= upto; l++) {
+              const c = base + lenCost[l] + dc;
+              if (c < dp[i + l]) {
+                dp[i + l] = c;
+                prevPos[i + l] = i;
+                prevLen[i + l] = l;
+                prevDist[i + l] = D;
+              }
+            }
+            const full = Math.min(L, n - i);
+            if (full > 64) {
+              const c = base + lenCost[full] + dc;
+              if (c < dp[i + full]) {
+                dp[i + full] = c;
+                prevPos[i + full] = i;
+                prevLen[i + full] = full;
+                prevDist[i + full] = D;
+              }
+            }
+          };
+          consider(bestLen, bestDist);
+          if (nearDist !== 0 && nearDist !== bestDist) consider(nearLen, nearDist);
+        }
       }
     }
     if (i + 2 < n) {
-      const h = ((data[i] << 10) ^ (data[i + 1] << 5) ^ data[i + 2]) & (HASH_SIZE - 1);
+      const h = hashPos(data, i, n);
       prev[i] = head[h];
       head[h] = i;
     }
   }
-  // Backtrack.
-  const isMatch = new Uint8Array(n);
-  const lit = new Uint8Array(n);
-  const len = new Uint16Array(n);
-  const dist = new Int32Array(n);
+  // Backtrack: count items first, then allocate the output at exactly
+  // that size (no reverse JS arrays, no oversized buffers).
   let count = 0;
   let pos = n;
-  const revIsMatch: number[] = [];
-  const revLit: number[] = [];
-  const revLen: number[] = [];
-  const revDist: number[] = [];
+  while (pos > 0) {
+    count++;
+    pos = prevPos[pos];
+  }
+  const isMatch = new Uint8Array(count);
+  const lit = new Uint8Array(count);
+  const len = new Uint16Array(count);
+  const dist = new Int32Array(count);
+  pos = n;
+  let k = count;
   while (pos > 0) {
     const p = prevPos[pos];
     const l = prevLen[pos];
+    k--;
     if (l === 0) {
-      revIsMatch.push(0);
-      revLit.push(data[p]);
-      revLen.push(0);
-      revDist.push(0);
+      isMatch[k] = 0;
+      lit[k] = data[p];
     } else {
-      revIsMatch.push(1);
-      revLit.push(0);
-      revLen.push(l);
-      revDist.push(prevDist[pos]);
+      isMatch[k] = 1;
+      len[k] = l;
+      dist[k] = prevDist[pos];
     }
     pos = p;
   }
-  count = revIsMatch.length;
-  for (let k = 0; k < count; k++) {
-    const j = count - 1 - k;
-    isMatch[k] = revIsMatch[j];
-    lit[k] = revLit[j];
-    len[k] = revLen[j];
-    dist[k] = revDist[j];
-  }
   return { count, isMatch, lit, len, dist };
+}
+
+// Exact dynamic-block bits for items[s..e) with its own Huffman tables.
+function exactDynBits(items: Items, s: number, e: number): number {
+  const f = itemFreq(items, s, e);
+  const ll = huffmanLengths(f.litFreq, 15);
+  const dl = huffmanLengths(f.distFreq, 15);
+  return dynamicBlockBits(items, s, e, ll, dl);
+}
+
+// Content-aware block splitting (#4): recursive bisection. At each node,
+// try split points (spaced >= 256 items apart, at most 16 per node) and keep
+// the best split only if the two halves' exact dynamic costs beat the whole.
+// Depth is capped at 3, so at most 8 blocks. Deterministic: fixed candidate
+// grid (a function of s and e only) and strict < for keeping a split.
+// (Note: a prefix-sum "cheap model" with global tables cannot rank splits —
+// with one global table the data cost is split-independent, so splits only
+// add header cost and the model always picks one block. Exact evaluation is
+// the only correct ranker here; the layout loop below re-verifies with the
+// same exact cost, so a bad split can never be chosen.)
+function splitSearch(items: Items, s: number, e: number, depth: number): number[] {
+  if (depth >= 4 || e - s < 1024) return [];
+  const whole = exactDynBits(items, s, e);
+  const span = e - s;
+  const step = Math.max(256, Math.floor(span / 16));
+  let bestC = -1;
+  let bestCost = whole;
+  for (let c = s + step; c < e; c += step) {
+    const cost = exactDynBits(items, s, c) + exactDynBits(items, c, e);
+    if (cost < bestCost) {
+      bestCost = cost;
+      bestC = c;
+    }
+  }
+  if (bestC < 0) return [];
+  return [...splitSearch(items, s, bestC, depth + 1), bestC, ...splitSearch(items, bestC, e, depth + 1)];
 }
 
 // Optimal-parsing deflate of `data`, returned as a zlib stream. Two DP
@@ -894,20 +1016,22 @@ function optimalDeflate(data: Uint8Array, extraPass = false): Uint8Array {
   const fixedDist = new Uint8Array(30);
   fixedDist.fill(5);
   setCosts(fixedLit, fixedDist);
-  let items = shortestPath(data, litCost, lenCost, distCost);
+  // Pass 1 only builds frequency tables for the next pass's cost model, so
+  // it runs with a short chain cap (cheap); the final passes use the full cap.
+  let items = shortestPath(data, litCost, lenCost, distCost, false, 32);
   {
     const { litFreq, distFreq } = itemFreq(items, 0, items.count);
     const dynLit = huffmanLengths(litFreq, 15);
     const dynDist = huffmanLengths(distFreq, 15);
     setCosts(dynLit, dynDist);
-    items = shortestPath(data, litCost, lenCost, distCost);
+    items = shortestPath(data, litCost, lenCost, distCost, !extraPass, 160);
   }
   if (extraPass) {
     const { litFreq, distFreq } = itemFreq(items, 0, items.count);
     const dynLit = huffmanLengths(litFreq, 15);
     const dynDist = huffmanLengths(distFreq, 15);
     setCosts(dynLit, dynDist);
-    items = shortestPath(data, litCost, lenCost, distCost);
+    items = shortestPath(data, litCost, lenCost, distCost, true, 160);
   }
   // Choose the cheapest block layout by exact bit cost.
   const m = items.count;
@@ -917,6 +1041,10 @@ function optimalDeflate(data: Uint8Array, extraPass = false): Uint8Array {
     { kind: 'dyn', splits: [0, (m / 4) | 0, (m / 2) | 0, ((3 * m) / 4) | 0, m] },
     { kind: 'fix', splits: [0, m] },
   ];
+  {
+    const found = splitSearch(items, 0, m, 0);
+    if (found.length > 0) layouts.push({ kind: 'dyn', splits: [0, ...found, m] });
+  }
   let bestBits = Infinity;
   let bestLayout = layouts[0];
   for (const layout of layouts) {
@@ -1231,10 +1359,12 @@ function squeeze(image: Decoded): Uint8Array {
   let bestTotal = Infinity;
   let bestForm: Form | null = null;
   let bestRaw: Uint8Array | null = null;
+  // Screen choices 0-6 for all forms first; the brute choice (7) is run
+  // only on the best form afterwards (0b) — it dominates screen cost.
   for (const form of forms) {
     const overhead = chunkOverhead(form);
-    for (const choice of FILTER_CHOICES) {
-      const raw = filterImage(form.samples, width, height, form.bpp, choice);
+    for (let c = 0; c <= 6; c++) {
+      const raw = filterImage(form.samples, width, height, form.bpp, c);
       const z = deflateSync(raw, { level: 6, memLevel: 8 });
       const total = z.length + overhead;
       if (total < bestTotal) {
@@ -1242,6 +1372,15 @@ function squeeze(image: Decoded): Uint8Array {
         bestForm = form;
         bestRaw = raw;
       }
+    }
+  }
+  {
+    const form = bestForm!;
+    const raw = filterImage(form.samples, width, height, form.bpp, 7);
+    const z = deflateSync(raw, { level: 6, memLevel: 8 });
+    if (z.length + chunkOverhead(form) < bestTotal) {
+      bestTotal = z.length + chunkOverhead(form);
+      bestRaw = raw;
     }
   }
   return encodeForm(bestForm!, width, height, bestRaw!);
