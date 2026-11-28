@@ -1024,14 +1024,14 @@ function optimalDeflate(data: Uint8Array, extraPass = false): Uint8Array {
     const dynLit = huffmanLengths(litFreq, 15);
     const dynDist = huffmanLengths(distFreq, 15);
     setCosts(dynLit, dynDist);
-    items = shortestPath(data, litCost, lenCost, distCost, !extraPass, 160);
+    items = shortestPath(data, litCost, lenCost, distCost, !extraPass, 192);
   }
   if (extraPass) {
     const { litFreq, distFreq } = itemFreq(items, 0, items.count);
     const dynLit = huffmanLengths(litFreq, 15);
     const dynDist = huffmanLengths(distFreq, 15);
     setCosts(dynLit, dynDist);
-    items = shortestPath(data, litCost, lenCost, distCost, true, 160);
+    items = shortestPath(data, litCost, lenCost, distCost, true, 192);
   }
   // Choose the cheapest block layout by exact bit cost.
   const m = items.count;
@@ -1331,12 +1331,10 @@ const THIRD_PASS_MIN_Z9 = 100000;
 
 function encodeForm(form: Form, width: number, height: number, raw: Uint8Array): Uint8Array {
   const tries: Uint8Array[] = [];
+  // Only one zlib try is kept (level 9): fallback if the optimal encoder
+  // throws, and it sets the third-pass threshold. The other five tries never
+  // won on any practice image (optimal won everywhere by a clear margin).
   tries.push(deflateSync(raw, { level: 9 }));
-  tries.push(deflateSync(raw, { level: 9, strategy: zlibConstants.Z_FILTERED }));
-  tries.push(deflateSync(raw, { level: 6 }));
-  tries.push(deflateSync(raw, { level: 9, memLevel: 9 }));
-  tries.push(deflateSync(raw, { level: 9, strategy: zlibConstants.Z_RLE }));
-  tries.push(deflateSync(raw, { level: 9, strategy: zlibConstants.Z_HUFFMAN_ONLY }));
   try {
     tries.push(optimalDeflate(raw, tries[0].length >= THIRD_PASS_MIN_Z9));
   } catch {
