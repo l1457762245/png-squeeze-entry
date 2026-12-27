@@ -37,17 +37,39 @@ public class WindowProbe {
 }
 '@
 $exe | Set-Content -LiteralPath .\client.txt -Encoding UTF8
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public class KeyTest {
+ [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h,uint m,IntPtr w,IntPtr l);
+ public static void Tap(IntPtr h,int vk){
+    if(h==IntPtr.Zero)throw new Exception("Missing test form");
+    PostMessage(h,256,(IntPtr)vk,(IntPtr)1);
+    PostMessage(h,257,(IntPtr)vk,(IntPtr)(-1073741823));
+ }
+}
+'@
+function Test-Hold([int]$key){
+ $wait=[Diagnostics.Stopwatch]::StartNew()
+ do {
+  Start-Sleep -Milliseconds 100
+  $splash=Get-Process -Name powershell -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -eq 'StarCat Desktop Animation' } | Select-Object -First 1
+ } until ($splash -or $wait.Elapsed.TotalSeconds -gt 12)
+ if(!$splash){throw 'Missing splash'}
+ $window=$splash.MainWindowHandle
+ Start-Sleep -Milliseconds 850
+ [KeyTest]::Tap($window,66)
+ Start-Sleep -Milliseconds 5300
+ if((Test-Path .\visible.txt) -or $splash.HasExited){throw 'No wait, or early key triggered launch'}
+ [KeyTest]::Tap($window,$key)
+ Write-Host "Held for 6.15 seconds before test key $key"
+}
 $timer = [Diagnostics.Stopwatch]::StartNew()
 $start = Start-Process -FilePath "$root\Start.cmd" -WorkingDirectory $root -PassThru
-$seen=$false
-while($timer.Elapsed.TotalSeconds -lt 22){
-  $found = Get-Process -Name powershell -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -eq 'StarCat Desktop Animation' }
-  if($found){$seen=$true}
-  if(Test-Path .\visible.txt){break}
-  Start-Sleep -Milliseconds 100
-}
+Test-Hold 32
+while(!(Test-Path .\visible.txt) -and $timer.Elapsed.TotalSeconds -lt 22){Start-Sleep -Milliseconds 100}
 if(!(Test-Path .\visible.txt)){throw 'Missing dummy window'}
-if(!$seen){throw 'Missing splash window'}
+Write-Host 'PASS early key ignored, held beyond timer, Space opened client'
 if($timer.Elapsed.TotalSeconds -lt 3.9){throw 'Animation skipped'}
 if(!$start.WaitForExit(10000)){throw 'Start.cmd did not finish'}
 if($start.ExitCode -ne 0){throw 'Nonzero launcher exit'}
@@ -69,7 +91,7 @@ public class BoundsProbe {
 Wait-Process -Name ChatGPT -Timeout 10 -ErrorAction SilentlyContinue
 Remove-Item .\visible.txt
 $screen=[Windows.Forms.Screen]::PrimaryScreen.Bounds
-$colors=@{}
+$colors=@{}; $sent=$false; $tailColors=@{}
 $clock=[Diagnostics.Stopwatch]::StartNew()
 $first=-1
 $last=-1
@@ -93,6 +115,8 @@ while($clock.Elapsed.TotalSeconds -lt 18){
             if($ok){
                 $color=$bmp.GetPixel([int]($bmp.Width/2),[int]($bmp.Height/2)).ToArgb().ToString('X8')
                 $colors[$color]=1
+                if($last-$first -gt 4400){$tailColors[$color]=1}
+                if(!$sent -and $last-$first -gt 6100){[KeyTest]::Tap($hw,13);$sent=$true}
             }
             $bmp.Dispose()
         }
@@ -101,7 +125,8 @@ while($clock.Elapsed.TotalSeconds -lt 18){
 }
 Write-Host "Measured screen $screen, animation colors $($colors.Keys), observed duration $($last-$first) ms, drive $($root.Substring(0,2))"
 if(!(Test-Path .\visible.txt)){throw 'Shortcut failed to reach dummy client'}
-if($last-$first -lt 3200 -or $last-$first -gt 5200){throw 'Wrong splash timing'}
+if(!$sent -or $tailColors.Count -ne 1 -or !$tailColors.ContainsKey('FF826EF8')){throw 'Missing final frozen test frame'}
+Write-Host 'PASS frozen last frame, Enter opened client'
 if($colors.Count -lt 2){throw 'Missing animation frames'}
 Write-Host 'PASS second launch from desktop shortcut, fullscreen bounds, frame changes, splash timing'
 Wait-Process -Name ChatGPT -Timeout 10 -ErrorAction SilentlyContinue
@@ -146,7 +171,8 @@ $dialogHandle=[IntPtr]$dialog.Current.NativeWindowHandle
 if($parentHandle -eq [IntPtr]::Zero -or $dialogHandle -eq [IntPtr]::Zero){throw 'Missing native dialog handles'}
 if(![PickerProbe]::Choose($dialogHandle,$parentHandle,$exe)){throw 'Could not set the test dialog filename'}
 $pickerTime.Restart()
+Test-Hold 65
 while(!(Test-Path .\visible.txt) -and $pickerTime.Elapsed.TotalSeconds -lt 16){Start-Sleep -Milliseconds 200}
 if(!(Test-Path .\visible.txt)){throw 'Manual selection failed'}
 if((Get-Content .\client.txt -Encoding UTF8 -TotalCount 1) -ne $exe){throw 'Selected path was not saved'}
-Write-Host 'PASS manual Windows file picker and saved client path'
+Write-Host 'PASS manual Windows file picker, letter A and saved client path'
