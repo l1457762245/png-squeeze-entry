@@ -124,17 +124,27 @@ function ById([string]$id){
   $c=New-Object System.Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::AutomationIdProperty,$id)
   return $dialog.FindFirst($desc,$c)
 }
-$editCondition=New-Object System.Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::ControlTypeProperty,[Windows.Automation.ControlType]::Edit)
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public class PickerProbe {
+ [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr p, IntPtr a, string c, string caption);
+ [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr h, uint message, IntPtr w, string s);
+ [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint message, IntPtr w, IntPtr l);
+ public static bool Choose(IntPtr dialog,IntPtr wrapper,string filename) {
+    IntPtr combo = FindWindowEx(wrapper,IntPtr.Zero,"ComboBox",null);
+    IntPtr edit = FindWindowEx(combo==IntPtr.Zero?wrapper:combo,IntPtr.Zero,"Edit",null);
+    if(edit==IntPtr.Zero) throw new Exception("Filename Edit not found in test dialog");
+    if(SendMessage(edit,12,IntPtr.Zero,filename)==IntPtr.Zero) return false;
+    return PostMessage(dialog,273,(IntPtr)1,IntPtr.Zero);
+ }
+}
+'@
 $combo=ById '1148'
-$entry=$combo.FindFirst($desc,$editCondition)
-if(!$entry){$entry=ById '1001'}
-if(!$entry){throw 'Filename edit not found'}
-Write-Host "Selected child control $($entry.Current.AutomationId) $($entry.Current.ClassName)"
-$inputPattern=$entry.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern)
-$inputPattern.SetValue($exe)
-$open=ById '1'
-if(!$open){throw 'Open button not found'}
-$open.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+$parentHandle=[IntPtr]$combo.Current.NativeWindowHandle
+$dialogHandle=[IntPtr]$dialog.Current.NativeWindowHandle
+if($parentHandle -eq [IntPtr]::Zero -or $dialogHandle -eq [IntPtr]::Zero){throw 'Missing native dialog handles'}
+if(![PickerProbe]::Choose($dialogHandle,$parentHandle,$exe)){throw 'Could not set the test dialog filename'}
 $pickerTime.Restart()
 while(!(Test-Path .\visible.txt) -and $pickerTime.Elapsed.TotalSeconds -lt 16){Start-Sleep -Milliseconds 200}
 if(!(Test-Path .\visible.txt)){throw 'Manual selection failed'}
