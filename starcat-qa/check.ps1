@@ -104,3 +104,36 @@ if(!(Test-Path .\visible.txt)){throw 'Shortcut failed to reach dummy client'}
 if($last-$first -lt 3200 -or $last-$first -gt 5200){throw 'Wrong splash timing'}
 if($colors.Count -lt 2){throw 'Missing animation frames'}
 Write-Host 'PASS second launch from desktop shortcut, fullscreen bounds, frame changes, splash timing'
+Wait-Process -Name ChatGPT -Timeout 10 -ErrorAction SilentlyContinue
+Remove-Item .\visible.txt, .\client.txt
+Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
+$ui=Get-Content .\text.txt -Encoding UTF8
+$condition=New-Object System.Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::NameProperty,$ui[1])
+$auto=[Windows.Automation.AutomationElement]::RootElement
+$desc=[Windows.Automation.TreeScope]::Descendants
+$kids=[Windows.Automation.TreeScope]::Children
+$pickerTime=[Diagnostics.Stopwatch]::StartNew()
+Start-Process -FilePath "$root\Start.cmd" -ArgumentList 'choose' -WorkingDirectory $root
+do {
+  Start-Sleep -Milliseconds 200
+  $dialog=$auto.FindFirst($kids,$condition)
+} until ($null -ne $dialog -or $pickerTime.Elapsed.TotalSeconds -gt 12)
+if(!$dialog){throw 'Manual file picker not found'}
+Start-Sleep -Milliseconds 650
+function ById([string]$id){
+  $c=New-Object System.Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::AutomationIdProperty,$id)
+  return $dialog.FindFirst($desc,$c)
+}
+$entry=ById '1148'
+if(!$entry){$entry=ById '1001'}
+if(!$entry){throw 'Filename field not found'}
+$inputPattern=$entry.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern)
+$inputPattern.SetValue($exe)
+$open=ById '1'
+if(!$open){throw 'Open button not found'}
+$open.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+$pickerTime.Restart()
+while(!(Test-Path .\visible.txt) -and $pickerTime.Elapsed.TotalSeconds -lt 16){Start-Sleep -Milliseconds 200}
+if(!(Test-Path .\visible.txt)){throw 'Manual selection failed'}
+if((Get-Content .\client.txt -Encoding UTF8 -TotalCount 1) -ne $exe){throw 'Selected path was not saved'}
+Write-Host 'PASS manual Windows file picker and saved client path'
