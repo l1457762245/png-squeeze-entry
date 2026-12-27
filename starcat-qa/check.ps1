@@ -124,9 +124,12 @@ function ById([string]$id){
   $c=New-Object System.Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::AutomationIdProperty,$id)
   return $dialog.FindFirst($desc,$c)
 }
-$entry=ById '1148'
+$editCondition=New-Object System.Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::ControlTypeProperty,[Windows.Automation.ControlType]::Edit)
+$combo=ById '1148'
+$entry=$combo.FindFirst($desc,$editCondition)
 if(!$entry){$entry=ById '1001'}
-if(!$entry){throw 'Filename field not found'}
+if(!$entry){throw 'Filename edit not found'}
+Write-Host "Selected child control $($entry.Current.AutomationId) $($entry.Current.ClassName)"
 $inputPattern=$entry.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern)
 $inputPattern.SetValue($exe)
 $open=ById '1'
