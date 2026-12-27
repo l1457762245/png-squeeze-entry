@@ -1,0 +1,19 @@
+name: StarCat isolated Windows test
+on:
+  push:
+    branches: ['starcat-win-check-1227']
+    paths: ['starcat-qa/**', '.github/workflows/starcat-check.yml']
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: windows-2022
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: starcat-qa
+      - name: Check Windows launcher
+        shell: powershell
+        run: .\starcat-qa\check.ps1
