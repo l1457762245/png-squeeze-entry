@@ -56,3 +56,51 @@ if(!(Test-Path -LiteralPath $lnk)){throw 'Missing desktop shortcut'}
 $target=(New-Object -ComObject WScript.Shell).CreateShortcut($lnk).TargetPath
 if($target -ne "$root\Start.cmd"){throw 'Wrong shortcut destination'}
 Write-Host 'PASS splash, delay, client path containing spaces, dummy window and desktop shortcut'
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public class BoundsProbe {
+ [StructLayout(LayoutKind.Sequential)] public struct Rect {public int Left,Top,Right,Bottom;}
+ [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out Rect r);
+ [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h,IntPtr dc,uint flags);
+}
+'@
+Wait-Process -Name ChatGPT -Timeout 10 -ErrorAction SilentlyContinue
+Remove-Item .\visible.txt
+$screen=[Windows.Forms.Screen]::PrimaryScreen.Bounds
+$colors=@{}
+$clock=[Diagnostics.Stopwatch]::StartNew()
+$first=-1
+$last=-1
+Start-Process -FilePath $lnk
+while($clock.Elapsed.TotalSeconds -lt 18){
+    if(Test-Path .\visible.txt){break}
+    $p=Get-Process -Name powershell -ErrorAction SilentlyContinue | Where-Object {$_.MainWindowTitle -eq 'StarCat Desktop Animation'} | Select-Object -First 1
+    if($p){
+        $hw=$p.MainWindowHandle
+        $r=New-Object 'BoundsProbe+Rect'
+        if([BoundsProbe]::GetWindowRect($hw,[ref]$r)){
+            if($first -lt 0){$first=$clock.ElapsedMilliseconds}
+            $last=$clock.ElapsedMilliseconds
+            if($r.Left -ne $screen.Left -or $r.Top -ne $screen.Top -or $r.Right -ne $screen.Right -or $r.Bottom -ne $screen.Bottom){throw 'Splash does not cover primary screen'}
+            $bmp=New-Object System.Drawing.Bitmap($screen.Width,$screen.Height)
+            $graphics=[Drawing.Graphics]::FromImage($bmp)
+            $dc=$graphics.GetHdc()
+            $ok=[BoundsProbe]::PrintWindow($hw,$dc,0)
+            $graphics.ReleaseHdc($dc)
+            $graphics.Dispose()
+            if($ok){
+                $color=$bmp.GetPixel([int]($bmp.Width/2),[int]($bmp.Height/2)).ToArgb().ToString('X8')
+                $colors[$color]=1
+            }
+            $bmp.Dispose()
+        }
+    }
+    Start-Sleep -Milliseconds 100
+}
+Write-Host "Measured screen $screen, animation colors $($colors.Keys), observed duration $($last-$first) ms, drive $($root.Substring(0,2))"
+if(!(Test-Path .\visible.txt)){throw 'Shortcut failed to reach dummy client'}
+if($last-$first -lt 3200 -or $last-$first -gt 5200){throw 'Wrong splash timing'}
+if($colors.Count -lt 2){throw 'Missing animation frames'}
+Write-Host 'PASS second launch from desktop shortcut, fullscreen bounds, frame changes, splash timing'
