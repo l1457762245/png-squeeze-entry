@@ -10,5 +10,10 @@ cp /usr/share/common-licenses/Apache-2.0 output/LICENSE-apksig
 jar tf output/apksig.jar | grep 'com/android/apksig/ApkSigner.class'
 if test -f build.sh; then
   OUT="$PWD/output" bash build.sh
+  tmp=$(mktemp -d)
+  python3 -m venv "$tmp/qa"
+  "$tmp/qa/bin/pip" install -q --disable-pip-version-check playwright==1.51.0
+  "$tmp/qa/bin/python" tests/probes.py | tee output/page-tests.txt
+  rm -rf "$tmp"
   if test -f qa.sh; then bash qa.sh; fi
 fi

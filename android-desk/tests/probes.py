@@ -1,0 +1,43 @@
+from pathlib import Path
+import shutil
+import json
+from playwright.sync_api import sync_playwright
+src=Path('res/raw/card_probe.js').read_text()
+with sync_playwright() as pw:
+ browser=pw.chromium.launch(executable_path=shutil.which('google-chrome') or shutil.which('chromium'),headless=True)
+ page=browser.new_page(viewport={'width':390,'height':790})
+ html=''
+ page.route('**/*',lambda r:r.fulfill(body='<meta charset=utf-8><style>body{font-size:14px}</style>'+html,content_type='text/html'))
+ def check(label,body,want,site=0,origin='https://muse.ai/',image=False):
+    global html
+    html=body
+    page.goto(origin)
+    out=page.evaluate(src.strip()+'('+str(site)+')')
+    if image:assert out.pop('avatar').startswith('/9j/')
+    if out!=want:raise AssertionError((label,out,want))
+    print('PASS',label)
+ yes={'state':'in'}
+ u={'state':'unknown'}
+ inside='<header><button aria-label="Account menu">A</button></header>'
+ cn='<section><h2>本周用量</h2><span>本周已用 85%</span><p>1月3日重置</p><p>额外 7% · 余 157 亿个词元</p><div>视频生成额度 剩余 0 次</div></section>'
+ en='<div role="dialog">Weekly usage 25% remaining · 8 video generations left · Additional tokens: 2,500 · Resets on January 3</div>'
+ check('CN quotas and zero',inside+cn,dict(yes,used=85,video=0,reset='1月3日',extra='157亿'))
+ check('EN remaining and separate amounts',inside+en,dict(yes,used=75,video=8,reset='January 3',extra='2500'))
+ check('sign out overrides cached quota','<nav><button>登录</button></nav>'+cn,{'state':'out'})
+ check('no login from title', '<h1>Welcome to Muse</h1>',u)
+ check('AI display name',inside+'<div data-testid=assistant-name>蓝桉</div>',dict(yes,name='蓝桉'))
+ check('avoid email',inside+'<div data-testid=assistant-name>me@example.test</div>',yes)
+ check('explicit progressbar','<div role="progressbar" data-testid="weekly-usage" aria-valuenow="0" aria-valuemax="100" style="height:5px"></div>'+inside,dict(yes,used=0))
+ check('hidden/profile and input excluded','<article>'+inside+en+'</article><input value="视频剩余 20 次"/><div style="opacity:0">'+cn+'</div><pre>'+en+'</pre>',u)
+ check('use only explicit remaining','<div role=dialog>Video credits: 3. 12 video credits left. Used 3 videos. 额外用量 10% 后 50 次</div>'+inside,yes)
+ check('no inferred videos',inside+'<div role=menu>额外词元剩余 0 · 本周已用 100%</div>',dict(yes,extra='0',used=100))
+ check('ambiguous videos',inside+'<div role=dialog>2 videos left. 3 videos left</div>',yes)
+ check('domain guard',inside+cn,None,origin='https://muse.ai.example.test/')
+ check('secure pages only',inside+cn,None,origin='http://muse.ai/')
+ check('no auth-redirect checks',inside,None,origin='https://www.facebook.com/')
+ check('non Muse status only',inside+cn,yes,site=1,origin='https://chatgpt.com/')
+ check('no profile for another site',inside,None,site=0,origin='https://claude.ai/')
+ check('profile thumbnail',inside+'<img alt="Muse avatar" src="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2220%22 height=%2220%22%3E%3Crect width=%2220%22 height=%2220%22 fill=%22red%22/%3E%3C/svg%3E">',yes,image=True)
+ check('AI names distinct from platform',inside+'<span data-testid="muse-name">松果</span>'+en,dict(yes,name='松果',used=75,video=8,extra='2500',reset='January 3'))
+ check('accessibility label and separate count',inside+'<div role="dialog" aria-label="Usage">10% used</div><div role=alert>Video generations remaining: 2</div>',dict(yes,used=10,video=2))
+ browser.close()
