@@ -30,15 +30,23 @@ fi
 echo "Installing emulator"
 sdkmanager "emulator" "$img" >/dev/null
 echo "Creating Android 15 device"
-echo no | avdmanager create avd --force -n DeskQA --package "$img" --device pixel_5 >/dev/null
-emulator -avd DeskQA -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader -camera-back none -camera-front none -no-metrics >"$tmp/emu.log" 2>&1 &
+export ANDROID_USER_HOME="$tmp/user"
+export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+mkdir -p "$ANDROID_AVD_HOME"
+echo no | avdmanager create avd --force -n DeskQA --package "$img" --device pixel_5 -p "$ANDROID_AVD_HOME/DeskQA.avd"
+test -s "$ANDROID_AVD_HOME/DeskQA.avd/config.ini"
+printf '%s\n' "avd.ini.encoding=UTF-8" "path=$ANDROID_AVD_HOME/DeskQA.avd" "target=android-35" >"$ANDROID_AVD_HOME/DeskQA.ini"
+emulator -list-avds
+adb start-server
+emulator -avd DeskQA -cores 2 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader -camera-back none -camera-front none -no-metrics >"$tmp/emu.log" 2>&1 &
 emupid=$!
 trap 'kill "$emupid" 2>/dev/null || true; rm -rf "$tmp"' EXIT
 for i in $(seq 1 40); do
     kill -0 "$emupid" 2>/dev/null || { tail -30 "$tmp/emu.log"; exit 1; }
     if timeout 3 adb wait-for-device; then break; fi
 done
-for z in $(seq 1 150);do if [ "$(adb shell getprop sys.boot_completed 2>/dev/null|tr -d '\r')" = 1 ];then break;fi;sleep 2;done
+for z in $(seq 1 80);do kill -0 "$emupid" 2>/dev/null || { tail -30 "$tmp/emu.log"; exit 1; }; if [ "$(adb shell getprop sys.boot_completed 2>/dev/null|tr -d '\r')" = 1 ];then break;fi;sleep 2;done
 if [ "$(adb shell getprop sys.boot_completed |tr -d '\r')" != 1 ];then tail -25 "$tmp/emu.log";exit 1;fi
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard
@@ -49,6 +57,10 @@ snap(){
   adb shell uiautomator dump /sdcard/ui.xml >/dev/null
   adb exec-out cat /sdcard/ui.xml >"$tmp/ui.xml"
   echo "Received $1 UI tree"
+  python3 - "$tmp/ui.xml" <<'LABELS'
+import sys,xml.etree.ElementTree as E
+print([e.get('text') for e in E.parse(sys.argv[1]).iter() if e.get('text') and e.get('package')=='cn.starboard.deskplus'])
+LABELS
 }
 tap(){
   coords=$(python3 - "$tmp/ui.xml" "$1" <<'PY'
