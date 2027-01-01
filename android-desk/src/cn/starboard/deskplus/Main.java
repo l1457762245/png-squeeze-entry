@@ -68,7 +68,7 @@ public final class Main extends Screen {
             public void afterTextChanged(Editable src){String text=src.toString();
             java.util.regex.Matcher pair=java.util.regex.Pattern.compile("(?i)^(?:密钥[：: ]*)?([A-Z0-9]{20})[\\s,，]+(?:密码[：: ]*)?([A-Z0-9]{10})$").matcher(text.trim());
             if(pair.matches()){password.setText(pair.group(2));code.setText(pair.group(1).toUpperCase(Locale.ROOT));code.setSelection(code.length());}
-        }));
+        }});
         authHint=label(note,13,WARN,false);card.addView(authHint,lp(M,W));gap(card,11);
         TextView activate=primary("激活",v->{
             if(busy)return;
