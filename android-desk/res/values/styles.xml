@@ -1,0 +1,14 @@
+<resources>
+ <style name="Desk" parent="android:style/Theme.Material.Light.NoActionBar">
+  <item name="android:colorAccent">#006B61</item>
+  <item name="android:fontFamily">sans</item>
+  <item name="android:windowBackground">#F3F6F7</item>
+  <item name="android:windowLightStatusBar">true</item>
+  <item name="android:windowLightNavigationBar">true</item>
+  <item name="android:statusBarColor">#F3F6F7</item>
+  <item name="android:navigationBarColor">#FFFFFF</item>
+  <item name="android:forceDarkAllowed">false</item>
+  <item name="android:windowSoftInputMode">adjustResize</item>
+ </style>
+ <color name="night">#0B3440</color>
+</resources>
