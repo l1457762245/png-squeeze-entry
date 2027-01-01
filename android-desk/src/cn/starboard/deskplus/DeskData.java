@@ -18,6 +18,8 @@ final class DeskData {
         int number;
         String numberText(){return String.format(Locale.ROOT,"%02d",number>0?number:slot+1);}
         String tag(){return Sites.NAMES[site]+" "+numberText();}
+        boolean generic(){return title.equals(Sites.NAMES[site])||title.matches("(?i)"+Sites.NAMES[site]+"\\s*\\d+");}
+        String display(){return heading().equals(tag())?tag():heading()+" · "+tag();}
         String heading(){
             if(!alias.isEmpty()||!badge.get("name").isEmpty())return aiName();
             if(!title.contains("@")&&!title.equals(Sites.NAMES[site])&&!title.matches("(?i)"+Sites.NAMES[site]+"\\s*\\d+")&&title.length()<=18)return title;

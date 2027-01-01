@@ -53,7 +53,7 @@ final class AccountTile {
         center.addView(title,a.lp(Screen.M,Screen.W));a.gap(center,5);
         LinearLayout line=a.row();
         String titleText=m.title;
-        if(titleText.equals(m.heading())||titleText.equals(m.tag())||titleText.equals(Sites.NAMES[m.site]))
+        if(titleText.equals(m.heading())||titleText.equals(m.tag())||m.generic())
             titleText=m.heading().equals(m.tag())?"点头像设置名字":"";
         if(!m.heading().equals(m.tag())){
             line.addView(tag(m.tag(),Sites.COLORS[m.site],Sites.TINTS[m.site]));a.sep(line,6);
@@ -94,7 +94,7 @@ final class AccountTile {
             day.setMaxWidth(a.dp(150));b.addView(day);metrics.addView(b,a.lp(Screen.M,Screen.W));a.gap(metrics,6);
         }
         metrics.addView(checked,a.lp(Screen.M,Screen.W));metrics.setOnClickListener(v->details.run());
-        metrics.setContentDescription("查看 "+m.tag()+" 同步详情");root.addView(metrics,a.lp(Screen.M,Screen.W));
+        root.addView(metrics,a.lp(Screen.M,Screen.W));
         refresh(System.currentTimeMillis(),offline);
     }
     private String when(long now,long t){

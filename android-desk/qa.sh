@@ -21,6 +21,30 @@ export TEMP_PASS="$(openssl rand -hex 24)"
 keytool -genkeypair -keystore "$tmp/temp.p12" -alias ci -keyalg RSA -keysize 2048 -storepass:env TEMP_PASS -validity 3 -dname "CN=CI test only" >/dev/null
 "$bt/apksigner" sign --ks "$tmp/temp.p12" --ks-pass env:TEMP_PASS --out "$tmp/debug.apk" "$apk"
 "$bt/apksigner" verify --verbose "$tmp/debug.apk"
+# Build a separate, offline-only renderer test. The release manifest and binaries are unchanged.
+mkdir -p "$tmp/card"
+cp -r src res build.sh "$tmp/card/"
+cp tests/CardCheck.java "$tmp/card/src/cn/starboard/deskplus/"
+cat >"$tmp/card/AndroidManifest.xml" <<'MANIFEST'
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="cn.starboard.deskplus" android:versionCode="32" android:versionName="test">
+<uses-sdk android:minSdkVersion="28" android:targetSdkVersion="35"/>
+<application android:allowBackup="false" android:theme="@style/Desk" android:label="Offline card tests">
+<activity android:name=".CardCheck" android:exported="true"/>
+</application>
+</manifest>
+MANIFEST
+OUT="$tmp/qa-output" bash "$tmp/card/build.sh"
+"$bt/apksigner" sign --ks "$tmp/temp.p12" --ks-pass env:TEMP_PASS --out "$tmp/card.apk" "$tmp/qa-output/AiDesk-unsigned.apk"
+# Exercise an actual 3.0-to-3.1 upgrade, both signed with the same ephemeral test key.
+if test -n "${GITHUB_REPOSITORY:-}"; then
+    old=877356430f3eaf59c469885a18c6fa2927e1a2e3
+    mkdir -p "$tmp/v30"
+    git fetch --quiet --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$old"
+    git archive "$old" android-desk | tar -x -C "$tmp/v30"
+    OUT="$tmp/old-release" bash "$tmp/v30/android-desk/build.sh"
+    grep -q "versionCode='30'" "$tmp/old-release/badging.txt"
+    "$bt/apksigner" sign --ks "$tmp/temp.p12" --ks-pass env:TEMP_PASS --out "$tmp/previous.apk" "$tmp/old-release/AiDesk-unsigned.apk"
+fi
 unset TEMP_PASS
 export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
 img='system-images;android-35;google_apis;x86_64'
@@ -50,7 +74,17 @@ for z in $(seq 1 80);do kill -0 "$emupid" 2>/dev/null || { tail -30 "$tmp/emu.lo
 if [ "$(adb shell getprop sys.boot_completed |tr -d '\r')" != 1 ];then tail -25 "$tmp/emu.log";exit 1;fi
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard
+if test -f "$tmp/previous.apk"; then
+  adb install "$tmp/previous.apk"
+  adb shell am start -W -n cn.starboard.deskplus/.Main
+  sleep 2
+  adb shell dumpsys package cn.starboard.deskplus > "$tmp/v30info"
+  grep -q 'versionName=3.0' "$tmp/v30info"
+fi
 adb install -r "$tmp/debug.apk"
+adb shell dumpsys package cn.starboard.deskplus > "$tmp/v31info"
+grep -q 'versionName=3.1' "$tmp/v31info"
+if test -f "$tmp/previous.apk"; then echo 'PASS in-place upgrade from Android release 3.0 with matching disposable test signature' | tee output/upgrade.txt;fi
 adb shell am start -W -n cn.starboard.deskplus/.Main
 sleep 3
 snap(){
@@ -85,3 +119,17 @@ snap login
 grep -q '管理员登录' "$tmp/ui.xml"
 grep -q 'admin' "$tmp/ui.xml"
 echo 'PASS Android 15 install, launch, fields and version tap into admin' | tee output/ui-checks.txt
+adb shell am force-stop cn.starboard.deskplus
+adb install -r "$tmp/card.apk"
+adb shell am start -W -n cn.starboard.deskplus/.CardCheck
+sleep 6
+snap account-cards
+adb logcat -d -s CardCheck:I AndroidRuntime:E | tail -50
+grep -q 'PASS 7 slots' "$tmp/ui.xml"
+grep -q '松果' "$tmp/ui.xml"
+grep -q 'Muse 01' "$tmp/ui.xml"
+grep -q 'Muse 02' "$tmp/ui.xml"
+grep -q '在线' "$tmp/ui.xml"
+grep -q '需登录' "$tmp/ui.xml"
+grep -q '视频 余 0 次' "$tmp/ui.xml"
+adb logcat -d -s CardCheck:I | grep 'PASS 7 slots' | tee -a output/ui-checks.txt

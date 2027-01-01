@@ -233,7 +233,7 @@ public final class Main extends Screen {
     private boolean matches(String text){return text.toLowerCase(Locale.ROOT).contains(query.trim().toLowerCase(Locale.ROOT));}
     private boolean findInGroup(Group g){
         if(matches(g.name+" "+g.draft))return true;
-        for(String id:g.roles.keySet()){Member m=db.get(id);if(m!=null&&matches(m.title+" "+g.roles.get(id)))return true;}
+        for(String id:g.roles.keySet()){Member m=db.get(id);if(m!=null&&matches(m.display()+" "+m.title+" "+g.roles.get(id)))return true;}
         for(Job j:db.jobs)if(j.group.equals(g.id)&&matches(j.body+" "+j.reply))return true;
         return false;
     }
@@ -244,7 +244,7 @@ public final class Main extends Screen {
             for(Member person:db.members)if(filter.equals("在线")||person.site==0){
                 count++;if(!networkDown&&autoCards()&&person.badge.recent(System.currentTimeMillis()))n++;
             }
-            TextView summary=line((filter.equals("Muse")?"Muse":"全部")+"  "+count+" 个   ·   近期在线 "+n+" 个",13,NIGHT,true);
+            lastCount=n;TextView summary=line((filter.equals("Muse")?"Muse":"全部")+"  "+count+" 个   ·   近期在线 "+n+" 个",13,NIGHT,true);
             pad(summary,5,0,0,0);strip.addView(summary,flex());
             TextView prefs=link(autoCards()?"同步说明":"开启同步",v->{if(!autoCards())syncChoice(()->{},false);else info("近期在线","绿点表示最近两分钟在官网识别到登录标志。只检查当前打开的页面，离开后不持续刷新。点账号下方查看记录时间，点头像设置名字和图片。");});
             prefs.setTextColor(BLUE);prefs.setMinHeight(dp(34));pad(prefs,7,0,7,0);strip.addView(prefs,lp(W,35));results.addView(strip,lp(M,W));gap(results,4);
@@ -282,13 +282,17 @@ public final class Main extends Screen {
             if(authorized&&tab==0){
                 long now=System.currentTimeMillis();boolean down=Badge.disconnected(Main.this);
                 for(AccountTile tile:cards)tile.refresh(now,down);
-                if(filter.equals("在线")||filter.equals("Muse"))render();
+                if(filter.equals("在线")||filter.equals("Muse")){
+                    int n=0;for(Member m:db.members)if((filter.equals("在线")||m.site==0)&&!down&&autoCards()&&m.badge.recent(now))n++;
+                    if(n!=lastCount)render();
+                }
             }
             authTimer.postDelayed(this,10000);
         }
     };
     private boolean autoCards(){return db.sp.getBoolean("read31",false);}
     private boolean networkDown;
+    private int lastCount;
     private int photoCode=487;
     private String choosing="";
     private void memberCard(Member m){
@@ -415,8 +419,8 @@ public final class Main extends Screen {
         Job last=null;
         for(Job j:db.jobs)if(g.id.equals(j.group)&&(last==null||Math.max(j.time,j.replied)>Math.max(last.time,last.replied)))last=j;
         if(last!=null){Member who=db.get(last.owner);
-            return last.reply.isEmpty()?"我 · "+last.summary:(who==null?"成员":who.title)+" · "+last.reply;}
-        StringBuilder b=new StringBuilder();for(String id:g.roles.keySet()){Member a=db.get(id);if(a!=null){if(b.length()>0)b.append("、");b.append(a.title);}}
+            return last.reply.isEmpty()?"我 · "+last.summary:(who==null?"成员":who.display())+" · "+last.reply;}
+        StringBuilder b=new StringBuilder();for(String id:g.roles.keySet()){Member a=db.get(id);if(a!=null){if(b.length()>0)b.append("、");b.append(a.display());}}
         return b.length()==0?"点击添加成员":b.toString();
     }
     private View collage(Group g){
@@ -445,7 +449,7 @@ public final class Main extends Screen {
         ArrayList<String> options=new ArrayList<>();options.add("创建新群聊");
         ArrayList<Group> choices=new ArrayList<>();
         for(Group g:db.groups)if(!g.roles.containsKey(m.id)){options.add(g.name);choices.add(g);}
-        new AlertDialog.Builder(this).setTitle("将 "+m.title+" 加入群聊").setItems(options.toArray(new String[0]),(d,i)->{
+        new AlertDialog.Builder(this).setTitle("将 "+m.display()+" 加入群聊").setItems(options.toArray(new String[0]),(d,i)->{
             if(i==0)editGroup(null,m);else{Group g=choices.get(i-1);g.roles.put(m.id,m.role);g.updated=System.currentTimeMillis();db.save();openGroup(g);}
         }).show();
     }
@@ -459,7 +463,7 @@ public final class Main extends Screen {
         LinkedHashMap<Member,CheckBox> chosen=new LinkedHashMap<>();HashMap<Member,EditText> duties=new HashMap<>();
         Runnable update=()->{int n=0;for(CheckBox ck:chosen.values())if(ck.isChecked())n++;count.setText("已选 "+n+" 个账号");};
         for(Member a:db.members){
-            CheckBox ck=new CheckBox(this);ck.setText(a.title+"  ·  "+Sites.NAMES[a.site]);ck.setTextColor(INK);ck.setTextSize(15);ck.setMinHeight(dp(44));
+            CheckBox ck=new CheckBox(this);ck.setText(a.display());ck.setTextColor(INK);ck.setTextSize(15);ck.setMinHeight(dp(44));
             ck.setChecked(group==null?a==preselect:group.roles.containsKey(a.id));box.addView(ck,lp(M,W));chosen.put(a,ck);
             EditText role=field26(box,"分工，如 查资料、写稿、审校",group!=null&&group.roles.containsKey(a.id)?group.roles.get(a.id):a.role,120);
             role.setVisibility(ck.isChecked()?View.VISIBLE:View.GONE);duties.put(a,role);
@@ -497,9 +501,9 @@ public final class Main extends Screen {
         for(String id:g.roles.keySet()){
             Member a=db.get(id);if(a==null)continue;
             LinearLayout tag=row();tag.setBackground(touch(WHITE,15,0));pad(tag,6,5,11,5);tag.addView(avatar(a,14),lp(30,30));sep(tag,7);
-            LinearLayout sub=stack();TextView n=line(a.title,13,INK,true);n.setMaxWidth(dp(125));sub.addView(n,lp(W,W));gap(sub,2);
-            String duty=g.roles.get(id);TextView desc=line(duty.isEmpty()?Sites.NAMES[a.site]:duty,11,MUTED,false);desc.setMaxWidth(dp(125));sub.addView(desc,lp(W,W));tag.addView(sub,lp(W,W));
-            tag.setOnClickListener(v->new AlertDialog.Builder(this).setTitle(a.title).setItems(new String[]{"打开此账号网页","只分配给此账号","群内分工","API 设置"},(d,i)->{
+            LinearLayout sub=stack();TextView n=line(a.heading(),13,INK,true);n.setMaxWidth(dp(125));sub.addView(n,lp(W,W));gap(sub,2);
+            String duty=g.roles.get(id);TextView desc=line(duty.isEmpty()?a.tag():a.tag()+" · "+duty,11,MUTED,false);desc.setMaxWidth(dp(125));sub.addView(desc,lp(W,W));tag.addView(sub,lp(W,W));
+            tag.setOnClickListener(v->new AlertDialog.Builder(this).setTitle(a.display()).setItems(new String[]{"打开此账号网页","只分配给此账号","群内分工","API 设置"},(d,i)->{
                 if(i==0)open(a,null);else if(i==1){targets.clear();targets.put(a.id,g.roles.get(a.id));updateComposer();composeBox.requestFocus();}
                 else if(i==2)editGroup(g);else apiSettings(a);
             }).show());r.addView(tag);sep(r,7);
@@ -527,7 +531,7 @@ public final class Main extends Screen {
         LinearLayout head=row();head.addView(link("全选",v->{for(CheckBox ck:choose.values())ck.setChecked(true);}));
         head.addView(link("清空",v->{for(CheckBox ck:choose.values())ck.setChecked(false);}));box.addView(head);
         for(String id:g.roles.keySet()){
-            Member a=db.get(id);if(a==null)continue;CheckBox ck=new CheckBox(this);ck.setText(a.title+" · "+(pipes.containsKey(id)?"API 已配置":"网页"));ck.setTextColor(INK);ck.setMinHeight(dp(42));ck.setChecked(targets.containsKey(id));box.addView(ck);choose.put(a,ck);
+            Member a=db.get(id);if(a==null)continue;CheckBox ck=new CheckBox(this);ck.setText(a.display()+" · "+(pipes.containsKey(id)?"API 已配置":"网页"));ck.setTextColor(INK);ck.setMinHeight(dp(42));ck.setChecked(targets.containsKey(id));box.addView(ck);choose.put(a,ck);
             EditText role=field26(box,"本次分工（选填）",targets.getOrDefault(id,g.roles.get(id)),200);roles.put(a,role);role.setVisibility(ck.isChecked()?View.VISIBLE:View.GONE);
             ck.setOnCheckedChangeListener((v,on)->role.setVisibility(on?View.VISIBLE:View.GONE));
         }
@@ -545,7 +549,7 @@ public final class Main extends Screen {
         EditText model=field26(f,m.site==2?"模型 ID 或接入点 ID":"模型 ID",old==null?"":old.model,160);
         model.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         EditText secret=field26(f,"粘贴 API Key","",600);secret.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);secret.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
-        AlertDialog dlg=new AlertDialog.Builder(this).setTitle(m.title+" · "+where).setView(f)
+        AlertDialog dlg=new AlertDialog.Builder(this).setTitle(m.display()+" · "+where).setView(f)
             .setPositiveButton("仅本次使用",null).setNegativeButton("取消",null)
             .setNeutralButton("清除配置",(d,w)->{pipes.remove(m.id);if(tab==0)render();if(tab==3&&db.group(room)!=null)show(3);}).create();
         dlg.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
@@ -562,7 +566,7 @@ public final class Main extends Screen {
         ArrayList<Member> members=new ArrayList<>();ArrayList<String> names=new ArrayList<>();
         for(String id:g.roles.keySet()){
             Member a=db.get(id);if(a==null)continue;members.add(a);
-            names.add(a.title+" · "+(a.site==0?"仅网页":pipes.containsKey(id)?"已配置":Direct.NAMES[a.site]));
+            names.add(a.display()+" · "+(a.site==0?"仅网页":pipes.containsKey(id)?"已配置":Direct.NAMES[a.site]));
         }
         if(names.isEmpty()){pop("请先加入账号");return;}
         new AlertDialog.Builder(this).setTitle("成员 API 设置").setItems(names.toArray(new String[0]),(d,i)->apiSettings(members.get(i))).setNegativeButton("关闭",null).show();
@@ -587,7 +591,7 @@ public final class Main extends Screen {
         }
         StringBuilder review=new StringBuilder("每个接口仅收到本次指令和各自分工，不含其他人的回复。可能产生费用。\n");
         for(String id:selected.keySet()){Member m=db.get(id);Direct dest=route.get(id);
-            review.append("\n").append(m.title).append(" · ").append(dest==null?"网页待手动发送":Direct.NAMES[m.site]+" / "+dest.model);
+            review.append("\n").append(m.display()).append(" · ").append(dest==null?"网页待手动发送":Direct.NAMES[m.site]+" / "+dest.model);
             if(!selected.get(id).isEmpty())review.append("\n").append(selected.get(id));}
         review.append("\n\n").append(content);
         new AlertDialog.Builder(this).setTitle("确认调用 "+route.size()+" 个 API？").setMessage(review)
@@ -639,7 +643,7 @@ public final class Main extends Screen {
     }
     private void jobBubble(Group g,Job j){
         Member m=db.get(j.owner);if(m==null)return;LinearLayout bubble=stack();panel(bubble);pad(bubble,13,12,13,10);
-        LinearLayout top=row();top.addView(avatar(m,16),lp(33,33));sep(top,9);top.addView(line(m.title,15,INK,true),flex());
+        LinearLayout top=row();top.addView(avatar(m,16),lp(33,33));sep(top,9);top.addView(line(m.display(),15,INK,true),flex());
         String state=j.waiting?"API 请求中":j.done?"已完成":!j.error.isEmpty()?"需核对":j.manualSent?"已标发送":"待网页发送";
         top.addView(pill(state,j.done?ACCENT:MUTED,j.done?MINT:PAPER));bubble.addView(top,lp(M,W));
         if(!j.assignment.isEmpty()){gap(bubble,7);bubble.addView(label("分工 · "+j.assignment,14,INDIGO,true));}
@@ -659,25 +663,25 @@ public final class Main extends Screen {
         chatFeed.addView(bubble,lp(M,W));gap(chatFeed,9);
     }
     private void manualMenu(Group g,Job j,Member m){
-        new AlertDialog.Builder(this).setTitle(m.title).setItems(new String[]{"查看完整指令",j.manualSent?"取消发送标记":"我已发送",j.done?"恢复待办":"标为完成"},(d,i)->{
+        new AlertDialog.Builder(this).setTitle(m.display()).setItems(new String[]{"查看完整指令",j.manualSent?"取消发送标记":"我已发送",j.done?"恢复待办":"标为完成"},(d,i)->{
             if(i==0){info("完整指令",j.body);return;}
             if(i==1)j.manualSent=!j.manualSent;else j.done=!j.done;db.save();feed(g,false);
         }).show();
     }
     private void record(Group g,Job j,Member m){
         LinearLayout f=formBox();EditText field=input("粘贴你从官网复制的回复",4,10);field.setFilters(new InputFilter[]{new InputFilter.LengthFilter(32000)});f.addView(field,lp(M,W));
-        form(m.title+" · 记录回复",f,"保存并完成",d->{String answer=field.getText().toString().trim();if(answer.isEmpty()){field.setError("请先粘贴回复");return;}
+        form(m.display()+" · 记录回复",f,"保存并完成",d->{String answer=field.getText().toString().trim();if(answer.isEmpty()){field.setError("请先粘贴回复");return;}
             j.reply=answer;j.replied=System.currentTimeMillis();j.done=true;j.manualSent=true;j.error="";j.api="";g.updated=j.replied;db.save();d.dismiss();feed(g,false);});
     }
     private void quote(Member m,Job j){
-        String text=composeBox.getText().toString();String addition=(text.isEmpty()?"":"\n")+"引用 "+m.title+" 的回复\n"+j.reply+"\n";
+        String text=composeBox.getText().toString();String addition=(text.isEmpty()?"":"\n")+"引用 "+m.display()+" 的回复\n"+j.reply+"\n";
         if(text.length()+addition.length()>8000){info("超出输入长度","请查看完整回复，选择需要的文字，再粘贴到群里。");return;}
         composeBox.append(addition);composeBox.requestFocus();composeBox.setSelection(composeBox.length());
     }
     private void replyDetails(Job j,Member m){
         TextView txt=label(j.reply,15,INK,false);txt.setTextIsSelectable(true);pad(txt,21,12,21,12);txt.setLineSpacing(dp(3),1);
         ScrollView sv=new ScrollView(this);sv.addView(txt);
-        new AlertDialog.Builder(this).setTitle(m.title+" · "+(j.api.isEmpty()?"手动回贴":"API 回复")).setView(sv).setPositiveButton("复制回复",(d,w)->copy(j.reply)).setNegativeButton("关闭",null).show();
+        new AlertDialog.Builder(this).setTitle(m.display()+" · "+(j.api.isEmpty()?"手动回贴":"API 回复")).setView(sv).setPositiveButton("复制回复",(d,w)->copy(j.reply)).setNegativeButton("关闭",null).show();
     }
     private void open(Member m,String bodyText){
         if(opening||!authorized)return;
@@ -691,7 +695,7 @@ public final class Main extends Screen {
         opening=true;
         if(bodyText!=null)copy(bodyText);
         Intent dest=new Intent().setClassName(this,getPackageName()+".Slots$P"+m.slot);
-        dest.putExtra("id",m.id).putExtra("title",m.heading().equals(m.tag())?m.tag():m.heading()+" · "+m.tag()).putExtra("site",m.site).putExtra("slot",m.slot)
+        dest.putExtra("id",m.id).putExtra("title",m.display()).putExtra("site",m.site).putExtra("slot",m.slot)
             .putExtra("paste",bodyText!=null);
         try {
             dest.putExtra("confirmed",m.signedIn).putExtra("cardRead",autoCards());
@@ -779,7 +783,7 @@ public final class Main extends Screen {
         });dia.show();
     }
     private void remove(Member m){
-        new AlertDialog.Builder(this).setTitle("移除「"+m.title+"」？")
+        new AlertDialog.Builder(this).setTitle("移除「"+m.display()+"」？")
           .setMessage("请先在官网退出这个账号。移除后，本机账号位、其群成员身份和对应任务与回复会被删除，无法从工作台再进入该空间。不会注销网站账号。")
           .setNegativeButton("取消",null).setPositiveButton("移除",(d,k)->{
               db.remove(m);pipes.remove(m.id);show(tab);Browser.eraseRetired(this,m.id);
@@ -822,12 +826,12 @@ public final class Main extends Screen {
         });
         for(Member m:db.members){
             LinearLayout person=row();person.setBackground(touch(WHITE,13,LINE));pad(person,5,5,5,5);
-            CheckBox ck=new CheckBox(this);ck.setChecked(db.chosen.contains(m.id));ck.setContentDescription("选择 "+m.title);
+            CheckBox ck=new CheckBox(this);ck.setChecked(db.chosen.contains(m.id));ck.setContentDescription("选择 "+m.display());
             ck.setOnCheckedChangeListener((v,yes)->{
                 if(yes)db.chosen.add(m.id);else db.chosen.remove(m.id);db.save();update.run();
             });
             person.addView(ck,lp(40,42));person.addView(avatar(m,16),lp(32,32));sep(person,9);
-            LinearLayout lines=stack();lines.addView(line(m.title,15,INK,true));gap(lines,3);
+            LinearLayout lines=stack();lines.addView(line(m.display(),15,INK,true));gap(lines,3);
             lines.addView(line(m.role.isEmpty()?"使用原指令":m.role,12,MUTED,false));person.addView(lines,flex());
             person.addView(link("分工",v->edit(m.site,m)));person.setOnClickListener(v->ck.toggle());
             body.addView(person,lp(M,62));gap(body,7);
@@ -854,7 +858,7 @@ public final class Main extends Screen {
             Member m=db.get(j.owner);if(m==null)continue;shown++;
             LinearLayout card=stack();panel(card);pad(card,13,11,13,9);
             LinearLayout heading=row();heading.addView(avatar(m,16),lp(31,31));sep(heading,8);
-            heading.addView(line(m.title,15,INK,true),flex());heading.addView(line(stamp.format(new Date(j.time)),12,MUTED,false));
+            heading.addView(line(m.display(),15,INK,true),flex());heading.addView(line(stamp.format(new Date(j.time)),12,MUTED,false));
             TextView more=link("⋮",v->jobMenu(j,m));more.setTextSize(20);pad(more,5,0,2,0);
             more.setContentDescription("管理任务");heading.addView(more,lp(29,38));
             card.addView(heading);gap(card,8);
@@ -882,7 +886,7 @@ public final class Main extends Screen {
         }
     }
     private void jobMenu(Job j,Member m){
-        new AlertDialog.Builder(this).setTitle(m.title).setMessage(j.body)
+        new AlertDialog.Builder(this).setTitle(m.display()).setMessage(j.body)
             .setPositiveButton("复制",(d,k)->copy(j.body))
             .setNeutralButton("删除",(d,k)->new AlertDialog.Builder(this).setTitle("删除这份任务单及其群内回复？")
                 .setNegativeButton("取消",null).setPositiveButton("删除",(a,b)->{db.jobs.remove(j);db.save();show(2);}).show())

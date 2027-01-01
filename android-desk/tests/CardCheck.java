@@ -1,0 +1,114 @@
+package cn.starboard.deskplus;
+import android.os.*;
+import android.view.*;
+import android.webkit.*;
+import android.widget.*;
+import android.graphics.*;
+import android.util.Base64;
+import org.json.*;
+import java.util.*;
+import java.io.*;
+import cn.starboard.deskplus.DeskData.Member;
+
+// Compiled only in the disposable test manifest. No Internet permission and no user data.
+public final class CardCheck extends Screen {
+    private WebView web;
+    private String probe;
+    private static void want(boolean ok,String name){if(!ok)throw new AssertionError(name);}
+    @Override public void onCreate(Bundle saved) {
+        super.onCreate(saved);setup();
+        try{
+            StringBuilder text=new StringBuilder();
+            try(BufferedReader r=new BufferedReader(new InputStreamReader(getResources().openRawResource(R.raw.card_probe),"UTF-8"))){
+                String line;while((line=r.readLine())!=null)text.append(line).append('\n');
+            }
+            probe=text.toString()+"(0)";
+            web=new WebView(this);root.addView(web,stretch());
+            web.getSettings().setJavaScriptEnabled(true);
+            web.getSettings().setBlockNetworkLoads(true);
+            web.setWebViewClient(new WebViewClient(){
+                @Override public void onPageFinished(WebView view,String url){
+                    web.postDelayed(()->web.evaluateJavascript(probe,raw->{
+                        try{test(new JSONObject(raw));}
+                        catch(Throwable x){fail(x);}
+                    }),500);
+                }
+            });
+            String sample="<meta name=viewport content='width=device-width'><header><button aria-label='Profile menu'>Sample</button>"
+                +"<span data-testid='muse-name'>松果</span><img alt='Muse avatar' src='data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2216%22 height=%2216%22%3E%3Ccircle cx=%228%22 cy=%228%22 r=%228%22 fill=%22blue%22/%3E%3C/svg%3E'></header>"
+                +"<section><h2>本周用量</h2>本周已用 31% · 额外词元 450 · 视频剩余 0 次 · 1月3日重置</section>";
+            web.loadDataWithBaseURL("https://muse.ai/",sample,"text/html","UTF-8",null);
+        }catch(Throwable x){fail(x);}
+    }
+    private void fail(Throwable x){
+        android.util.Log.e("CardCheck","Card assertions",x);root.removeAllViews();
+        root.addView(label("FAILED "+x.getClass().getSimpleName()+" "+x.getMessage(),13,WARN,false));
+    }
+    private void test(JSONObject raw)throws Exception{
+        want(Badge.allowed(0,"https://muse.ai/")&&!Badge.allowed(0,"http://muse.ai/")&&!Badge.allowed(0,"https://muse.ai:4430/")&&!Badge.allowed(0,"https://muse.ai.example.test/")&&!Badge.allowed(1,"https://muse.ai/"),"origin");
+        long time=System.currentTimeMillis();
+        Badge badge=new Badge();
+        badge.apply(0,raw,time);
+        want("松果".equals(badge.get("name"))&&"31".equals(badge.get("used"))&&"450".equals(badge.get("extra"))&&"0".equals(badge.get("video"))&&"1月3日".equals(badge.get("reset")),"WebView fields");
+        want(Badge.decode(badge.get("avatar"))!=null,"WebView thumbnail");
+        want(badge.recent(time)&&!badge.recent(time-1)&&!badge.recent(time+120000)&&"待确认".equals(badge.status(time+120000,false))&&"网络断开".equals(badge.status(time,true)),"freshness");
+        Badge copy=Badge.load(badge.values.toString());copy.apply(0,new JSONObject().put("state","out"),time+1);
+        want("需登录".equals(copy.status(time,false))&&copy.get("avatar").isEmpty()&&copy.get("used").isEmpty()&&copy.get("video").isEmpty()&&copy.get("name").isEmpty(),"logout");
+        Badge bad=new Badge();bad.apply(0,new JSONObject().put("state","in").put("used",120).put("video",-1).put("name","not@email.invalid").put("avatar","xxx").put("extra","null").put("reset","code").put("unrelated","ignored"),time);
+        want(bad.values.length()==2,"strict format");
+        DeskData db=new DeskData(this);
+        Member main=null;for(Member m:db.members)if(m.site==0)main=m;
+        want(main!=null,"pre-existing slot");
+        main.alias="";main.badge=new Badge();
+        for(int i=2;i<=7;i++){Member m=db.add(0,db.defaultName(0),"");want(m.number==i,"number "+i);}
+        String stable=main.id;
+        org.json.JSONArray old=new JSONArray();
+        for(Member m:db.members){
+            JSONArray row=m.pack();while(row.length()>12)row.remove(12);old.put(row);
+        }
+        db.sp.edit().putString("roster",old.toString()).commit();
+        db=new DeskData(this);main=db.get(stable);
+        HashSet<String> nums=new HashSet<>();
+        for(Member m:db.members)if(m.site==0)nums.add(m.heading());
+        want(nums.size()==7&&nums.contains("Muse 01")&&nums.contains("Muse 07"),"migration");
+        main.badge=badge;want("松果".equals(main.heading()),"web name");
+        main.alias="星河";main.opened=time;
+        want("星河".equals(main.heading()),"local override");main.alias="";
+        Member two=null;for(Member m:db.members)if(m.site==0&&m.number==2)two=m;
+        two.alias="松果";two.badge=copy;
+        want(!two.tag().equals(main.tag())&&two.heading().equals(main.heading())&&two.value("video").isEmpty(),"namesake");
+        Collections.reverse(db.members);db.save();db=new DeskData(this);main=db.get(stable);
+        want(main.number==1&&main.slot==4&&"松果".equals(main.heading())&&"0".equals(main.value("video")),"slot and field persistence");
+        Member check=new Member(main.pack());
+        check.noted=time+100;check.videos="8";want("8".equals(check.value("video"))&&check.manual("video"),"manual overlay");
+        check.badge.apply(0,new JSONObject().put("state","in").put("video",2),time+200);
+        want("2".equals(check.value("video"))&&!check.manual("video")&&check.when("used")==time,"partial updates");
+        check.restoreBadge(copy);
+        want(check.videos.isEmpty()&&check.value("video").isEmpty(),"logout clear");
+        root.removeAllViews();web.destroy();
+        ScrollView list=new ScrollView(this);LinearLayout grid=stack();pad(grid,12,10,12,10);list.addView(grid);root.addView(list,stretch());
+        grid.addView(label("PASS 7 slots / 3.1",14,INK,true));gap(grid,6);
+        for(int i=1;i<=7;i++)for(Member m:db.members)if(m.site==0&&m.number==i){
+            AccountTile card=new AccountTile(this,m,true,false,false,()->{},()->{},()->{},()->{});
+            grid.addView(card.root,lp(M,W));gap(grid,8);
+        }
+        grid.post(()->{
+            try{
+                int[] texts={0};
+                checkVisible(grid,texts);want(texts[0]>10,"layout checks");
+                android.util.Log.i("CardCheck","PASS 7 slots migration, duplicate names, display, logout, recency, origin, network, overrides, WebView and avatar");
+            }catch(Throwable x){fail(x);}
+        });
+    }
+    private void checkVisible(View v,int[] seen){
+        if(v instanceof TextView){
+            TextView t=(TextView)v;String s=t.getText().toString();
+            if(Arrays.asList("松果","在线","需登录","待确认","Muse 01","Muse 02","视频 余 0 次","本周已用 31%","额外 450 词元","1月3日 重置").contains(s)){
+                want(t.getWidth()>0&&t.getLayout()!=null&&t.getLayout().getEllipsisCount(0)==0,"clipped "+s);seen[0]++;
+            }
+        }
+        if(v instanceof ViewGroup){
+            ViewGroup box=(ViewGroup)v;for(int i=0;i<box.getChildCount();i++)checkVisible(box.getChildAt(i),seen);
+        }
+    }
+}
