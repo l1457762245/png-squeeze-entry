@@ -14,6 +14,33 @@ final class DeskData {
         boolean pinned,signedIn;
         int used=-1;
         String reset="",extra="";
+        String alias="",photo="",videos="";
+        int number;
+        String numberText(){return String.format(Locale.ROOT,"%02d",number>0?number:slot+1);}
+        String tag(){return Sites.NAMES[site]+" "+numberText();}
+        String heading(){
+            if(!alias.isEmpty()||!badge.get("name").isEmpty())return aiName();
+            if(!title.contains("@")&&!title.equals(Sites.NAMES[site])&&!title.matches("(?i)"+Sites.NAMES[site]+"\\s*\\d+")&&title.length()<=18)return title;
+            return tag();
+        }
+        Badge badge=new Badge();
+        String aiName(){return !alias.isEmpty()?alias:!badge.get("name").isEmpty()?badge.get("name"):Sites.NAMES[site];}
+        String photoData(){return !photo.isEmpty()?photo:badge.get("avatar");}
+        String value(String key){
+            String manual=key.equals("used")?(used<0?"":String.valueOf(used)):key.equals("extra")?extra:key.equals("video")?videos:reset;
+            return manualWins(key,manual)?manual:badge.get(key);
+        }
+        boolean manualWins(String key,String manual){return !manual.isEmpty()&&noted>=badge.at(key);}
+        boolean manual(String key){return !value(key).isEmpty()&&noted>=badge.at(key);}
+        long when(String key){return manual(key)?noted:badge.at(key);}
+        double percent(){try{return Double.parseDouble(value("used"));}catch(Exception e){return -1;}}
+        void clearNotes(){used=-1;videos="";extra="";reset="";noted=0;}
+        void restoreBadge(Badge next){
+            if("out".equals(next.get("state"))||(!badge.get("name").isEmpty()&&!next.get("name").isEmpty()&&!badge.get("name").equals(next.get("name")))){
+                clearNotes();signedIn=false;
+            }
+            badge=next;
+        }
         Member(String key,int n,int p,String alias,String duty,long time) {
             id=key;slot=n;site=p;title=alias;role=duty;opened=time;
         }
@@ -21,8 +48,9 @@ final class DeskData {
             this(a.getString(0),a.getInt(1),a.getInt(2),a.getString(3),a.getString(4),a.getLong(5));
             pinned=a.optBoolean(6,false);signedIn=a.optBoolean(7,false);used=a.optInt(8,-1);
             reset=a.optString(9,"");extra=a.optString(10,"");noted=a.optLong(11,0);
+            badge=new Badge(a.optJSONObject(12));alias=a.optString(13,"");photo=a.optString(14,"");videos=a.optString(15,"");number=a.optInt(16,0);
         }
-        JSONArray pack(){return new JSONArray().put(id).put(slot).put(site).put(title).put(role).put(opened).put(pinned).put(signedIn).put(used).put(reset).put(extra).put(noted);}
+        JSONArray pack(){return new JSONArray().put(id).put(slot).put(site).put(title).put(role).put(opened).put(pinned).put(signedIn).put(used).put(reset).put(extra).put(noted).put(badge.values).put(alias).put(photo).put(videos).put(number);}
     }
     static final class Group {
         final String id;
@@ -71,7 +99,7 @@ final class DeskData {
                 Member m=new Member(list.getJSONArray(i));
                 if(m.site<0||m.site>=Sites.HOME.length||m.slot<0||m.slot>=Slots.COUNT||slots[m.slot]||
                   !m.id.matches("[a-f0-9]{32}")||get(m.id)!=null)throw new JSONException("Invalid account");
-                members.add(m);slots[m.slot]=true;
+                if(m.number<1)m.number=nextNumber(m.site);members.add(m);slots[m.slot]=true;
             }
             JSONArray gs=new JSONArray(sp.getString("groups_26","[]"));
             for(int i=0;i<gs.length();i++){
@@ -104,16 +132,20 @@ final class DeskData {
     String defaultName(int site){
         String name=Sites.NAMES[site];
         if(site!=0&&!taken(name,null))return name;
-        for(int i=1;;i++){
+        for(int i=nextNumber(site);;i++){
             String unique=name+" "+(i<10?"0":"")+i;
             if(!taken(unique,null))return unique;
         }
+    }
+    int nextNumber(int site){
+        int n=0;for(Member a:members)if(a.site==site)n=Math.max(n,a.number);
+        return n+1;
     }
     Member add(int site,String title,String role){
         int slot=free();
         if(slot<0 || site<0 || site>=Sites.HOME.length || taken(title,null))return null;
         Member m=new Member(UUID.randomUUID().toString().replace("-",""),slot,site,title,role,0);
-        members.add(m);return m;
+        m.number=nextNumber(site);members.add(m);return m;
     }
     void remove(Member m){
         for(Group g:groups)g.roles.remove(m.id);

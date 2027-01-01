@@ -12,7 +12,11 @@ with sync_playwright() as pw:
     global html
     html=body
     page.goto(origin)
-    out=page.evaluate(src.strip()+'('+str(site)+')')
+    if origin.startswith('http:'):
+        out=page.evaluate('((location)=>('+src.strip()+')('+str(site)+'))({origin:"http://muse.ai"})')
+    else:
+        assert page.url==origin
+        out=page.evaluate(src.strip()+'('+str(site)+')')
     if image:assert out.pop('avatar').startswith('/9j/')
     if out!=want:raise AssertionError((label,out,want))
     print('PASS',label)
@@ -33,7 +37,7 @@ with sync_playwright() as pw:
  check('no inferred videos',inside+'<div role=menu>额外词元剩余 0 · 本周已用 100%</div>',dict(yes,extra='0',used=100))
  check('ambiguous videos',inside+'<div role=dialog>2 videos left. 3 videos left</div>',yes)
  check('domain guard',inside+cn,None,origin='https://muse.ai.example.test/')
- check('secure pages only',inside+cn,None,origin='http://muse.ai/')
+ check('secure pages only',inside+cn,None,origin='http://127.0.0.1:8765/')
  check('no auth-redirect checks',inside,None,origin='https://www.facebook.com/')
  check('non Muse status only',inside+cn,yes,site=1,origin='https://chatgpt.com/')
  check('no profile for another site',inside,None,site=0,origin='https://claude.ai/')

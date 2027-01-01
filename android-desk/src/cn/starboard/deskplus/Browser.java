@@ -17,6 +17,7 @@ public abstract class Browser extends Screen {
     private static int living;
     private int site;
     private WebView web;
+    private CardReader reader;
     private TextView domain,notice;
     private ProgressBar progress;
     private ValueCallback<Uri[]> pick;
@@ -36,7 +37,7 @@ public abstract class Browser extends Screen {
                 checking=false;
                 if(!active)return;
                 if(!error.isEmpty()){pop(error);closePage();return;}
-                if(!initialized){initialized=true;startAuthorized();}
+                if(!initialized){initialized=true;startAuthorized();}else if(reader!=null)reader.resume();
                 authorizationTimer.removeCallbacks(poll);authorizationTimer.postDelayed(poll,60000);
             });
         }).start();
@@ -65,6 +66,7 @@ public abstract class Browser extends Screen {
             web=new WebView(this);
             root.addView(web,stretch());
             configure();
+            if(req.getBooleanExtra("cardRead",false))reader=new CardReader(this,web,site);
             web.loadUrl(Sites.HOME[site]);
         } catch(RuntimeException|LinkageError e) {
             new AlertDialog.Builder(this).setTitle("未能启动独立网页")
@@ -81,6 +83,10 @@ public abstract class Browser extends Screen {
         name.addView(line(req.getStringExtra("title"),16,INK,true));gap(name,3);
         domain=line(Sites.host(Sites.HOME[site]),12,MUTED,false);domain.setEllipsize(android.text.TextUtils.TruncateAt.START);
         name.addView(domain,lp(M,W));top.addView(name,flex());
+        if(req.getBooleanExtra("cardRead",false)){
+            TextView check=link("同步",v->{if(reader!=null)reader.check(true);});
+            pad(check,8,0,8,0);top.addView(check);
+        }
         TextView refresh=link("刷新",v->{if(web!=null){if(hasError)home();else web.reload();}});
         pad(refresh,7,0,7,0);top.addView(refresh);
         TextView more=link("⋮",v->menu());more.setTextSize(23);more.setContentDescription("网页选项");pad(more,0,0,0,0);
@@ -104,7 +110,10 @@ public abstract class Browser extends Screen {
             if(i==0)home();
             else if(i==1)info("当前页面域名",domain.getText().toString());
             else if(i==2)external();
-            else if(i==4){setResult(RESULT_OK,new Intent().putExtra("confirmed",!confirmed).putExtra("member",getIntent().getStringExtra("id")));closePage();}
+            else if(i==4){
+                Intent response=reader==null?new Intent():reader.result();
+                setResult(RESULT_OK,response.putExtra("confirmed",!confirmed).putExtra("member",getIntent().getStringExtra("id")));closePage();
+            }
             else info("登录提示","若网站提供邮箱或手机号登录，请优先使用。部分网站限制内置浏览器或第三方快捷登录。\n\n如果必须使用外部浏览器，请注意它的登录状态与本卡片分开。若加载失败，检查网络以及 VPN 的分应用设置。");
         }).show();
     }
@@ -141,6 +150,7 @@ public abstract class Browser extends Screen {
                 reject(target);return true;
             }
             @Override public void onPageStarted(WebView view,String url,android.graphics.Bitmap icon){
+                if(reader!=null)reader.loading();
                 if(!Sites.allowed(site,url)){
                     view.stopLoading();domain.setText("已停止跳转");reject(url);return;
                 }
@@ -149,21 +159,25 @@ public abstract class Browser extends Screen {
                 progress.setVisibility(View.VISIBLE);
             }
             @Override public void onPageFinished(WebView view,String url){
-                if(!hasError&&Sites.allowed(site,url))domain.setText(Sites.host(url));
+                if(!hasError&&Sites.allowed(site,url)){
+                    domain.setText(Sites.host(url));
+                    if(reader!=null)reader.loaded();
+                }
                 progress.setVisibility(View.INVISIBLE);
             }
             @Override public void onReceivedError(WebView view,WebResourceRequest req,WebResourceError error){
                 if(req.isForMainFrame()){
+                    if(reader!=null)reader.failed();
                     hasError=true;domain.setText("未连接");progress.setVisibility(View.INVISIBLE);
                     message("网页加载失败。请检查网络或 VPN 分应用设置，再点刷新。",true);
                 }
             }
             @Override public void onReceivedSslError(WebView view,SslErrorHandler handler,android.net.http.SslError err){
-                handler.cancel();hasError=true;domain.setText("验证失败");
+                handler.cancel();if(reader!=null)reader.failed();hasError=true;domain.setText("验证失败");
                 message("连接证书未通过验证，已停止加载。请检查网络和系统时间。",true);
             }
             @Override public boolean onRenderProcessGone(WebView view,RenderProcessGoneDetail detail){
-                root.removeView(view);view.destroy();web=null;pop("网页已关闭，请重新打开账号");finish();return true;
+                if(reader!=null){reader.failed();reader.pause();reader=null;}root.removeView(view);view.destroy();web=null;pop("网页已关闭，请重新打开账号");finish();return true;
             }
         });
         web.setWebChromeClient(new WebChromeClient(){
@@ -202,12 +216,14 @@ public abstract class Browser extends Screen {
     @Override public void onBackPressed(){if(web!=null&&web.canGoBack())web.goBack();else closePage();}
     @Override protected void onPause(){
         active=false;checking=false;generation++;authorizationTimer.removeCallbacks(poll);
+        if(reader!=null)reader.pause();
         if(web!=null){web.onPause();CookieManager.getInstance().flush();}
         super.onPause();
     }
     @Override protected void onResume(){super.onResume();active=true;if(web!=null)web.onResume();verifyAccess();}
     @Override protected void onDestroy(){
         if(pick!=null){pick.onReceiveValue(null);pick=null;}
+        if(reader!=null)reader.pause();
         if(web!=null){web.stopLoading();root.removeView(web);web.destroy();web=null;}
         super.onDestroy();
         living--;

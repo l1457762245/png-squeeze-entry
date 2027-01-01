@@ -80,7 +80,7 @@ snap activation
 grep -q '激活工作台' "$tmp/ui.xml"
 grep -q '输入 20 位密钥' "$tmp/ui.xml"
 grep -q '输入对应密码' "$tmp/ui.xml"
-tap '版本 3.0'
+tap '版本 3.1'
 snap login
 grep -q '管理员登录' "$tmp/ui.xml"
 grep -q 'admin' "$tmp/ui.xml"
