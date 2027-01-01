@@ -39,11 +39,22 @@ final class DeskData {
                 default:return "";
             }
         }
-        boolean manual(String key){return !handwritten(key).isEmpty()&&noted>=badge.at(key);}
+        final JSONObject handwrittenAt=new JSONObject();
+        long noteTime(String key){return handwrittenAt.optLong(key,noted);}
+        void saveNotes(int pct,String date,String tokens,String count,long now){
+            String[] keys={"used","reset","extra","video"};
+            String[] fresh={pct<0?"":String.valueOf(pct),date,tokens,count};
+            for(int i=0;i<keys.length;i++){
+                String k=keys[i];
+                long changed=handwritten(k).equals(fresh[i])?noteTime(k):now;
+                try{handwrittenAt.put(k,changed);}catch(JSONException ignored){}
+            }
+            used=pct;reset=date;extra=tokens;videos=count;hideOldNotes=false;noted=now;
+        }
+        boolean manual(String key){return !handwritten(key).isEmpty()&&noteTime(key)>=badge.at(key);}
         String value(String key){return manual(key)?handwritten(key):badge.get(key);}
-        long when(String key){return manual(key)?noted:badge.at(key);}
+        long when(String key){return manual(key)?noteTime(key):badge.at(key);}
         double percent(){try{return Double.parseDouble(value("used"));}catch(Exception e){return -1;}}
-        void clearNotes(){used=-1;videos="";extra="";reset="";noted=0;}
         String hint(){return badge.get("hint");}
         boolean different(Badge next,String field){
             return !badge.get(field).isEmpty()&&!next.get(field).isEmpty()&&!badge.get(field).equals(next.get(field));
@@ -63,8 +74,10 @@ final class DeskData {
             pinned=a.optBoolean(6,false);signedIn=a.optBoolean(7,false);used=a.optInt(8,-1);
             reset=a.optString(9,"");extra=a.optString(10,"");noted=a.optLong(11,0);
             badge=new Badge(a.optJSONObject(12));alias=a.optString(13,"");photo=a.optString(14,"");videos=a.optString(15,"");number=a.optInt(16,0);hideOldNotes=a.optBoolean(17);hideIdentity=a.optBoolean(18);
+            JSONObject ts=a.optJSONObject(19);
+            if(ts!=null)for(String key:new String[]{"used","reset","extra","video"})handwrittenAt.put(key,ts.optLong(key,noted));
         }
-        JSONArray pack(){return new JSONArray().put(id).put(slot).put(site).put(title).put(role).put(opened).put(pinned).put(signedIn).put(used).put(reset).put(extra).put(noted).put(badge.values).put(alias).put(photo).put(videos).put(number).put(hideOldNotes).put(hideIdentity);}
+        JSONArray pack(){return new JSONArray().put(id).put(slot).put(site).put(title).put(role).put(opened).put(pinned).put(signedIn).put(used).put(reset).put(extra).put(noted).put(badge.values).put(alias).put(photo).put(videos).put(number).put(hideOldNotes).put(hideIdentity).put(handwrittenAt);}
     }
     static final class Group {
         final String id;

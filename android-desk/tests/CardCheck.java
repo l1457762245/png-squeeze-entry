@@ -86,6 +86,11 @@ public final class CardCheck extends Screen {
         want("2".equals(check.value("video"))&&!check.manual("video")&&check.when("used")==time,"partial updates");
         want(!check.manual("used")&&!check.manual("extra")&&!check.manual("reset")&&check.when("extra")==time&&check.when("reset")==time,"unrelated notes must not refresh website fields");
         want("0".equals(main.value("video")),"separate copies");
+        check.saveNotes(40,"","900","4",time+300);
+        check.badge.apply(0,new JSONObject().put("state","in").put("used",60),time+400);
+        check.saveNotes(40,"","900","1",time+500);
+        check=new Member(new JSONArray(check.pack().toString()));
+        want("60".equals(check.value("used"))&&check.when("used")==time+400&&!check.manual("used")&&check.when("video")==time+500&&check.when("extra")==time+300,"editing a video count must not resurface old notes");
         check.restoreBadge(copy);
         want(check.hideOldNotes&&check.value("video").isEmpty(),"logout clear");
         Badge a1=Badge.load(badge.values.toString());a1.put("hint","abc***01@example.test",time);

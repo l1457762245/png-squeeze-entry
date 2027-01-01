@@ -414,7 +414,7 @@ public final class Main extends Screen {
         form("用量手记",f,"保存",d->{int n=-1;
             if(used.length()>0)try{n=Integer.parseInt(used.getText().toString());if(n<0||n>100)throw new Exception();}catch(Exception ex){used.setError("请填 0 至 100");return;}
             if(!videos.getText().toString().matches("[0-9]{0,6}")){videos.setError("请填写次数");return;}
-            m.hideOldNotes=false;m.videos=videos.getText().toString();m.used=n;m.reset=reset.getText().toString().trim();m.extra=extra.getText().toString().trim();m.noted=System.currentTimeMillis();db.save();d.dismiss();render();});
+            m.saveNotes(n,reset.getText().toString().trim(),extra.getText().toString().trim(),videos.getText().toString(),System.currentTimeMillis());db.save();d.dismiss();render();});
     }
 
     private String groupPreview(Group g) {
