@@ -29,12 +29,18 @@ final class DeskData {
         Badge badge=new Badge();
         String aiName(){return !hideIdentity&&!alias.isEmpty()?alias:!badge.get("name").isEmpty()?badge.get("name"):Sites.NAMES[site];}
         String photoData(){return !hideIdentity&&!photo.isEmpty()?photo:badge.get("avatar");}
-        String value(String key){
-            String manual=key.equals("used")?(used<0?"":String.valueOf(used)):key.equals("extra")?extra:key.equals("video")?videos:reset;
-            return manualWins(key,manual)?manual:badge.get(key);
+        String handwritten(String key){
+            if(hideOldNotes)return "";
+            switch(key){
+                case "used":return used<0?"":String.valueOf(used);
+                case "extra":return extra;
+                case "video":return videos;
+                case "reset":return reset;
+                default:return "";
+            }
         }
-        boolean manualWins(String key,String manual){return !hideOldNotes&&!manual.isEmpty()&&noted>=badge.at(key);}
-        boolean manual(String key){return !hideOldNotes&&!value(key).isEmpty()&&noted>=badge.at(key);}
+        boolean manual(String key){return !handwritten(key).isEmpty()&&noted>=badge.at(key);}
+        String value(String key){return manual(key)?handwritten(key):badge.get(key);}
         long when(String key){return manual(key)?noted:badge.at(key);}
         double percent(){try{return Double.parseDouble(value("used"));}catch(Exception e){return -1;}}
         void clearNotes(){used=-1;videos="";extra="";reset="";noted=0;}

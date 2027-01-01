@@ -80,10 +80,12 @@ public final class CardCheck extends Screen {
         want(!two.tag().equals(main.tag())&&two.heading().equals(main.heading())&&two.value("video").isEmpty(),"namesake");
         Collections.reverse(db.members);db.save();db=new DeskData(this);main=db.get(stable);
         want(main.number==1&&main.slot==4&&"松果".equals(main.heading())&&"0".equals(main.value("video")),"slot and field persistence");
-        Member check=new Member(main.pack());
+        Member check=new Member(new JSONArray(main.pack().toString()));
         check.noted=time+100;check.videos="8";want("8".equals(check.value("video"))&&check.manual("video"),"manual overlay");
         check.badge.apply(0,new JSONObject().put("state","in").put("video",2),time+200);
         want("2".equals(check.value("video"))&&!check.manual("video")&&check.when("used")==time,"partial updates");
+        want(!check.manual("used")&&!check.manual("extra")&&!check.manual("reset")&&check.when("extra")==time&&check.when("reset")==time,"unrelated notes must not refresh website fields");
+        want("0".equals(main.value("video")),"separate copies");
         check.restoreBadge(copy);
         want(check.hideOldNotes&&check.value("video").isEmpty(),"logout clear");
         Badge a1=Badge.load(badge.values.toString());a1.put("hint","abc***01@example.test",time);
