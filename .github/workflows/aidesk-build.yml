@@ -24,10 +24,15 @@ jobs:
         if: hashFiles('android-desk/ci.sh') != ''
         run: bash android-desk/ci.sh
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: aidesk-android
           path: |
             toolchain.txt
-            android-desk/output/*
+            android-desk/output/*.txt
+            android-desk/output/*.apk
+            android-desk/output/*.jar
+            android-desk/output/*.pom
+            android-desk/output/LICENSE-apksig
           if-no-files-found: error
           retention-days: 2

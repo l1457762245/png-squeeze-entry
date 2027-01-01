@@ -2,6 +2,19 @@
 set -euo pipefail
 # Validate the release build with a disposable test signature on an isolated stock emulator.
 apk="$PWD/output/AiDesk-unsigned.apk"
+python3 - <<'CHECK'
+import urllib.request as u, urllib.error as e, json
+host='https://aidesk-pass-9825.leapingeagle4.chatgpt.site'
+with u.urlopen(host+'/health',timeout=20) as f:
+    assert json.load(f)['ready'] is True
+for route,want in [('activate',400),('list',401)]:
+    try: u.urlopen(u.Request(host+'/api/'+route,b'{}',{'Content-Type':'application/json'}),timeout=20)
+    except e.HTTPError as failure:
+        assert failure.code==want,(route,failure.code)
+        assert 'error' in json.load(failure)
+    else: raise RuntimeError('Unexpected successful request')
+print('PASS public status, empty activation and private admin API contract')
+CHECK
 bt="$ANDROID_HOME/build-tools/35.0.0"
 tmp=$(mktemp -d)
 export TEMP_PASS="$(openssl rand -hex 24)"
@@ -14,13 +27,19 @@ img='system-images;android-35;google_apis;x86_64'
 if ! test -r /dev/kvm || ! test -w /dev/kvm; then
   if test -c /dev/kvm; then sudo setfacl -m u:"$(whoami)":rw /dev/kvm; fi
 fi
+echo "Installing emulator"
 sdkmanager "emulator" "$img" >/dev/null
+echo "Creating Android 15 device"
 echo no | avdmanager create avd --force -n DeskQA --package "$img" --device pixel_5 >/dev/null
 emulator -avd DeskQA -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader -camera-back none -camera-front none -no-metrics >"$tmp/emu.log" 2>&1 &
 emupid=$!
 trap 'kill "$emupid" 2>/dev/null || true; rm -rf "$tmp"' EXIT
-timeout 180 adb wait-for-device || { tail -30 "$tmp/emu.log"; exit 1; }
+for i in $(seq 1 40); do
+    kill -0 "$emupid" 2>/dev/null || { tail -30 "$tmp/emu.log"; exit 1; }
+    if timeout 3 adb wait-for-device; then break; fi
+done
 for z in $(seq 1 150);do if [ "$(adb shell getprop sys.boot_completed 2>/dev/null|tr -d '\r')" = 1 ];then break;fi;sleep 2;done
+if [ "$(adb shell getprop sys.boot_completed |tr -d '\r')" != 1 ];then tail -25 "$tmp/emu.log";exit 1;fi
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard
 adb install -r "$tmp/debug.apk"
@@ -29,7 +48,7 @@ sleep 3
 snap(){
   adb shell uiautomator dump /sdcard/ui.xml >/dev/null
   adb exec-out cat /sdcard/ui.xml >"$tmp/ui.xml"
-  adb exec-out screencap -p >"output/$1.png"
+  echo "Received $1 UI tree"
 }
 tap(){
   coords=$(python3 - "$tmp/ui.xml" "$1" <<'PY'

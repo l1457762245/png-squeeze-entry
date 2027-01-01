@@ -14,7 +14,7 @@ public final class Manager extends Screen {
     private TextView message,options,summary;
     private EditText days,count,note,query;
     private String session="";
-    private boolean busy,visible;
+    private boolean busy,visible,refreshing;
     private int epoch,offset;
     private final Handler ticker=new Handler(Looper.getMainLooper());
     private final Runnable refresh=new Runnable(){public void run(){
@@ -45,8 +45,11 @@ public final class Manager extends Screen {
     private static final int SECRET=InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD;
     private interface Success{void apply(JSONObject result)throws Exception;}
     private void call(String path,JSONObject body,Success success){
-        if(busy)return;
-        busy=true;final int n=epoch;String auth=session;
+        if(busy){
+            if(!refreshing){pop("正在处理，请稍候");return;}
+            epoch++;
+        }
+        refreshing=path.equals("list");busy=true;final int n=epoch;String auth=session;
         if(!path.equals("list")){message.setTextColor(MUTED);message.setText("处理中…");}
         new Thread(()->{
             JSONObject data=null;Exception problem=null;
@@ -54,7 +57,7 @@ public final class Manager extends Screen {
             final Exception failure=problem;final JSONObject answer=data;
             runOnUiThread(()->{
                 if(isFinishing()||isDestroyed()||epoch!=n)return;
-                busy=false;message.setText("");message.setTextColor(WARN);
+                refreshing=false;busy=false;message.setText("");message.setTextColor(WARN);
                 if(failure!=null){
                     if(failure instanceof Auth.Failure&&((Auth.Failure)failure).status==401&&!auth.isEmpty())login("登录已过期，请重新登录");
                     else {String hint=Auth.error(failure);message.setText(hint);if(!path.equals("list"))pop(hint);}
