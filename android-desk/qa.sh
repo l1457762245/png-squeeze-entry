@@ -16,7 +16,7 @@ if ! test -r /dev/kvm || ! test -w /dev/kvm; then
 fi
 sdkmanager "emulator" "$img" >/dev/null
 echo no | avdmanager create avd --force -n DeskQA --package "$img" --device pixel_5 >/dev/null
-emulator -avd DeskQA -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -camera-back none -camera-front none -no-metrics >"$tmp/emu.log" 2>&1 &
+emulator -avd DeskQA -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader -camera-back none -camera-front none -no-metrics >"$tmp/emu.log" 2>&1 &
 emupid=$!
 trap 'kill "$emupid" 2>/dev/null || true; rm -rf "$tmp"' EXIT
 timeout 180 adb wait-for-device || { tail -30 "$tmp/emu.log"; exit 1; }
