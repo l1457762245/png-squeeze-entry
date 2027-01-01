@@ -1,0 +1,33 @@
+name: AiDesk Android checks
+on:
+  push:
+    branches: ['aidesk-android-v3-47bd']
+    paths: ['android-desk/**', '.github/workflows/aidesk-build.yml']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check Android toolchain
+        run: |
+          set -eu
+          ls "$ANDROID_HOME/build-tools"
+          ls "$ANDROID_HOME/platforms"
+          test -f "$ANDROID_HOME/platforms/android-35/android.jar" && test -x "$ANDROID_HOME/build-tools/35.0.0/aapt2" || sdkmanager "platforms;android-35" "build-tools;35.0.0"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" version >toolchain.txt
+      - name: Compile app and run checks
+        if: hashFiles('android-desk/ci.sh') != ''
+        run: bash android-desk/ci.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aidesk-android
+          path: |
+            toolchain.txt
+            android-desk/output/*
+          if-no-files-found: error
+          retention-days: 2
