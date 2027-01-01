@@ -84,7 +84,12 @@ public final class CardCheck extends Screen {
         check.badge.apply(0,new JSONObject().put("state","in").put("video",2),time+200);
         want("2".equals(check.value("video"))&&!check.manual("video")&&check.when("used")==time,"partial updates");
         check.restoreBadge(copy);
-        want(check.videos.isEmpty()&&check.value("video").isEmpty(),"logout clear");
+        want(check.hideOldNotes&&check.value("video").isEmpty(),"logout clear");
+        Badge a1=Badge.load(badge.values.toString());a1.put("hint","abc***01@example.test",time);
+        Badge a2=Badge.load(a1.values.toString());
+        a2.apply(0,new JSONObject().put("state","in").put("hint","abc***02@example.test"),time+1000);
+        check.badge=a1;check.alias="A";check.restoreBadge(a2);
+        want("abc***02@example.test".equals(check.hint())&&check.hideIdentity&&check.value("video").isEmpty()&&check.photoData().isEmpty()&&!check.heading().equals("A"),"account switch");
         root.removeAllViews();web.destroy();
         ScrollView list=new ScrollView(this);LinearLayout grid=stack();pad(grid,12,10,12,10);list.addView(grid);root.addView(list,stretch());
         grid.addView(label("PASS 7 slots / 3.1",14,INK,true));gap(grid,6);

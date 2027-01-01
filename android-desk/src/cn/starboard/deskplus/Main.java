@@ -252,7 +252,7 @@ public final class Main extends Screen {
         if(filter.equals("全部")||filter.equals("群聊"))for(Group g:db.groups)if(findInGroup(g))items.add(g);
         for(Member m:db.members){
             if(!(filter.equals("全部")||filter.equals(Sites.NAMES[m.site])||(filter.equals("在线")&&autoCards()&&!networkDown&&m.badge.recent(System.currentTimeMillis()))||(filter.equals("已标登录")&&m.signedIn)))continue;
-            boolean ok=matches(m.heading()+" "+m.tag()+" "+m.title+" "+Sites.NAMES[m.site]+" "+m.role);
+            boolean ok=matches(m.heading()+" "+m.tag()+" "+m.hint()+" "+m.title+" "+Sites.NAMES[m.site]+" "+m.role);
             if(!ok)for(Job j:db.jobs)if(j.owner.equals(m.id)&&matches(j.body+" "+j.reply)){ok=true;break;}
             if(ok)items.add(m);
         }
@@ -320,7 +320,7 @@ public final class Main extends Screen {
                 if(!authorized||m!=db.get(m.id))return;
                 String name=title.getText().toString().trim();
                 if(name.isEmpty()||db.taken(name,m)){title.setError("请填未使用的账号备注");return;}
-                m.alias=ai.getText().toString().trim();m.title=name;if(reset.isChecked())m.photo="";
+                m.hideIdentity=false;m.alias=ai.getText().toString().trim();m.title=name;if(reset.isChecked())m.photo="";
                 db.save();dlg.dismiss();render();
                 if(which==-3){
                     try{
@@ -333,7 +333,9 @@ public final class Main extends Screen {
     }
     private void cardDetails(Member m){
         StringBuilder t=new StringBuilder();
-        t.append(m.tag()).append("  ·  ").append(m.title).append("\n");
+        t.append(m.tag()).append("  ·  ").append(m.hideIdentity?"待重新确认":m.title).append("\n");
+        if(!m.hint().isEmpty())t.append("网页账号  ").append(m.hint()).append("\n");
+        if(m.hideIdentity)t.append("检测到账号变化，原名字和头像已隐藏。点头像重新确认。\n");
         if(!m.badge.get("name").isEmpty())t.append("网页 AI 名字  ").append(m.badge.get("name")).append("\n");
         String last=m.badge.get("state");
         t.append(m.badge.at("state")>0?("上次检查  "+stamp.format(new Date(m.badge.at("state")))+"  "+("in".equals(last)?"已登录":"out".equals(last)?"需登录":"error".equals(last)?"未连接":"待确认")):"还没有检查记录");
@@ -365,7 +367,7 @@ public final class Main extends Screen {
                 }).show();return;
         }
         new AlertDialog.Builder(this).setTitle("在本机同步账号卡片")
-          .setMessage("只在当前打开的官方网址检查登录标志。Muse 还会尝试识别页面上可见的 AI 名字、头像、每周用量、视频次数和额外词元。\n\n打开 Muse 菜单 → 设置查看额度。可以点顶部「同步」，点「切换」回列表。识别不到的项目可点头像或用量区补充。\n\n这些信息只保存在手机，不上传给授权服务。可从账号菜单关闭并清除。")
+          .setMessage("只在当前打开的官方网址检查登录标志。Muse 还会尝试识别页面上可见的 AI 名字、头像、打码邮箱、每周用量、视频次数和额外词元。\n\n打开 Muse 菜单 → 设置查看额度。可以点顶部「同步」，点「切换」回列表。识别不到的项目可点头像或用量区补充。\n\n这些信息只保存在手机，不上传给授权服务。可从账号菜单关闭并清除。")
           .setPositiveButton("开启同步",(d,i)->{db.sp.edit().putBoolean("read31",true).apply();render();after.run();})
           .setNegativeButton("仅手动",(d,i)->{db.sp.edit().putBoolean("read31",false).apply();render();after.run();}).show();
     }
@@ -401,17 +403,18 @@ public final class Main extends Screen {
     private interface RunnableWithDialog{void run(AlertDialog dlg);}
     private LinearLayout formBox(){LinearLayout x=stack();pad(x,21,14,21,4);return x;}
     private void quota(Member m){
-        LinearLayout f=formBox();f.addView(label("按平台页面手动记录，留空即清除。",13,MUTED,false));gap(f,12);
-        EditText used=field26(f,"已使用百分比（0 到 100）",m.used<0?"":String.valueOf(m.used),3);used.setInputType(InputType.TYPE_CLASS_NUMBER);
-        EditText reset=field26(f,"重置日期，如 1 月 3 日",m.reset,20);
-        EditText extra=field26(f,m.site==0?"额外词元，如 1 亿词元":"额外用量或剩余次数（选填）",m.extra,70);
-        EditText videos=field26(f,"剩余视频次数（可填 0）",m.videos,6);videos.setInputType(InputType.TYPE_CLASS_NUMBER);
+        LinearLayout f=formBox();f.addView(label("按平台显示手动记录。数据有更新时，优先显示最近一次。",13,MUTED,false));gap(f,12);
+        if(m.hideOldNotes){f.addView(label("原手记已隐藏。请核对账号，再保存新记录。",13,WARN,false));gap(f,8);}
+        EditText used=field26(f,"已使用百分比（0 到 100）",m.hideOldNotes||m.used<0?"":String.valueOf(m.used),3);used.setInputType(InputType.TYPE_CLASS_NUMBER);
+        EditText reset=field26(f,"重置日期，如 1 月 3 日",m.hideOldNotes?"":m.reset,20);
+        EditText extra=field26(f,m.site==0?"额外词元，如 1 亿词元":"额外用量或剩余次数（选填）",m.hideOldNotes?"":m.extra,70);
+        EditText videos=field26(f,"剩余视频次数（可填 0）",m.hideOldNotes?"":m.videos,6);videos.setInputType(InputType.TYPE_CLASS_NUMBER);
         if(m.site!=0)videos.setVisibility(View.GONE);
         if(m.noted>0)f.addView(label("上次记录 "+stamp.format(new Date(m.noted)),12,MUTED,false));
         form("用量手记",f,"保存",d->{int n=-1;
             if(used.length()>0)try{n=Integer.parseInt(used.getText().toString());if(n<0||n>100)throw new Exception();}catch(Exception ex){used.setError("请填 0 至 100");return;}
             if(!videos.getText().toString().matches("[0-9]{0,6}")){videos.setError("请填写次数");return;}
-            m.videos=videos.getText().toString();m.used=n;m.reset=reset.getText().toString().trim();m.extra=extra.getText().toString().trim();m.noted=System.currentTimeMillis();db.save();d.dismiss();render();});
+            m.hideOldNotes=false;m.videos=videos.getText().toString();m.used=n;m.reset=reset.getText().toString().trim();m.extra=extra.getText().toString().trim();m.noted=System.currentTimeMillis();db.save();d.dismiss();render();});
     }
 
     private String groupPreview(Group g) {
@@ -720,7 +723,7 @@ public final class Main extends Screen {
                     runOnUiThread(()->{
                         if(isDestroyed()||isFinishing()||db.get(m.id)!=m)return;
                         if(pic.isEmpty()){pop("图片无法读取，请换一张");return;}
-                        m.photo=pic;db.save();render();pop("头像已保存在本机");
+                        m.hideIdentity=false;m.photo=pic;db.save();render();pop("头像已保存在本机");
                     });
                 });
             }
@@ -732,7 +735,7 @@ public final class Main extends Screen {
                 if(a!=null){
                     if(autoCards()&&data.hasExtra("card")){
                         Badge badge=Badge.load(data.getStringExtra("card"));
-                        if(data.getBooleanExtra("signedOut",false)){a.signedIn=false;a.clearNotes();}
+                        if(data.getBooleanExtra("signedOut",false)){a.signedIn=false;a.hideOldNotes=true;}
                         a.restoreBadge(badge);
                     }
                     if(data.hasExtra("confirmed")){
@@ -775,7 +778,7 @@ public final class Main extends Screen {
                 Member m=old;
                 if(fresh){m=db.add(site,title,duty);if(m==null){pop("添加失败");return;}}
                 else {m.title=title;m.role=duty;}
-                m.alias=ai.getText().toString().trim();db.save();dia.dismiss();
+                m.hideIdentity=false;m.alias=ai.getText().toString().trim();db.save();dia.dismiss();
                 if(fresh){
                     filter="全部";query="";show(0);open(m,null);
                 }else show(tab);

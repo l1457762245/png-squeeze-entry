@@ -59,6 +59,20 @@
   if (navigator.onLine === false) return {state:'error'};
   if (signin) return {state: account ? 'unknown' : 'out'};
   if (site!==0) return {state:account?'in':'unknown'};
+  // Only the signed-in identity in a dedicated profile field. Mask locally before crossing the boundary.
+  const identities=visible('[data-testid="account-email"],[data-testid="user-email"],[data-testid="profile-email"],[aria-label="Account email" i],[aria-label="账号邮箱"],[aria-label="账户邮箱"],[data-testid="account-menu"],[data-testid="profile-menu"],[role="menu"][aria-label="Account menu" i]',6);
+  const shortIds=new Set();
+  for (const el of identities) {
+    const text=words(el,200);
+    const mail=text.match(/(?:^|\s)([a-z0-9._+\-]{1,64})@([a-z0-9.-]{1,64}\.[a-z]{2,15})(?=$|\s)/ig)||[];
+    for(const item of mail){
+      const [part,domain]=item.trim().toLowerCase().split('@');
+      const lead=part.slice(0,part.length>6?3:1),tail=part.length>3?part.slice(-2):'';
+      shortIds.add(lead+'***'+tail+'@'+domain);
+    }
+  }
+  if(shortIds.size===1){out.hint=Array.from(shortIds)[0];account=true;}
+  if(shortIds.size>1)return {state:'unknown'};
   // Muse usage is independent of video generation counts.
   const panels = new Set(visible('[data-testid*="usage" i],[data-testid*="quota" i],[data-testid*="limit" i],[data-testid*="balance" i],[aria-label*="usage" i],[aria-label*="quota" i],[aria-label*="用量"],[aria-label*="额度"],[role="status"],[role="alert"],[role=progressbar],progress,[role=dialog],[role=menu],dialog',28));
   const headers = visible('h1,h2,h3,h4,[role=heading],legend',30);
@@ -113,13 +127,23 @@
     }
   }
   for (const key of ['used','extra','video','reset']) if (candidates[key]!=null) out[key]=candidates[key];
-  if (out.used!=null || out.extra!=null || out.video!=null) account=true;
+  // Quota copy from a marketing or help page does not identify a signed-in user.
+  const personal=visible('[data-testid="account-usage"],[data-testid="usage-settings"],[data-testid="weekly-usage"],[aria-label="Your usage" i],[aria-label="我的用量"]',4);
+  if (personal.length && (out.used!=null || out.extra!=null || out.video!=null)) account=true;
   if (!account) return {state:'unknown'};
   out.state='in';
-  const explicit=visible('[data-testid="muse-name"],[data-testid="assistant-name"],[data-testid="persona-name"],[aria-label="Muse name"],[aria-label="AI 名字"],[aria-label="Muse 名称"]',4);
+  const explicit=visible('[data-testid="assistant-display-name"],[data-testid="muse-display-name"],[data-testid="ai-name"],[data-testid="muse-name"],[data-testid="assistant-name"],[data-testid="persona-name"],[aria-label="Muse name"],[aria-label="AI 名字"],[aria-label="Muse 名称"]',4);
   if(explicit.length===1) {
     const name=words(explicit[0],32);
     if (name && !/[@:\/\\=\r\n]|[0-9]{5}/.test(name)) out.name=name;
+  }
+  if(!out.name){
+    const names=new Set();
+    for(const el of visible('header [aria-label],nav [aria-label],header h1,[role="banner"] [aria-label],img[alt]',30)){
+      const match=caption(el).match(/^(?:Muse name|AI name|Assistant name|AI 名称|AI 名字|助手名|Muse 名称)\s*[:：]\s*([^@:/\\]{1,32})$/i);
+      if (match&&!/[0-9]{5}/.test(match[1]))names.add(clean(match[1]));
+    }
+    if(names.size===1)out.name=Array.from(names)[0];
   }
   const portraits=visible('img[data-testid="muse-avatar"],[data-testid="assistant-avatar"] img,img[data-testid="assistant-avatar"],[data-testid="muse-avatar"] img,img[alt="Muse avatar" i],img[alt="AI 头像"],img[alt="Muse 头像"]',4);
   if(portraits.length===1)avatar=portraits[0];

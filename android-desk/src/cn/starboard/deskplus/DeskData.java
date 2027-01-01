@@ -16,31 +16,37 @@ final class DeskData {
         String reset="",extra="";
         String alias="",photo="",videos="";
         int number;
+        boolean hideOldNotes,hideIdentity;
         String numberText(){return String.format(Locale.ROOT,"%02d",number>0?number:slot+1);}
         String tag(){return Sites.NAMES[site]+" "+numberText();}
         boolean generic(){return title.equals(Sites.NAMES[site])||title.matches("(?i)"+Sites.NAMES[site]+"\\s*\\d+");}
         String display(){return heading().equals(tag())?tag():heading()+" · "+tag();}
         String heading(){
-            if(!alias.isEmpty()||!badge.get("name").isEmpty())return aiName();
-            if(!title.contains("@")&&!title.equals(Sites.NAMES[site])&&!title.matches("(?i)"+Sites.NAMES[site]+"\\s*\\d+")&&title.length()<=18)return title;
+            if((!hideIdentity&&!alias.isEmpty())||!badge.get("name").isEmpty())return aiName();
+            if(!hideIdentity&&!title.contains("@")&&!title.equals(Sites.NAMES[site])&&!title.matches("(?i)"+Sites.NAMES[site]+"\\s*\\d+")&&title.length()<=18)return title;
             return tag();
         }
         Badge badge=new Badge();
-        String aiName(){return !alias.isEmpty()?alias:!badge.get("name").isEmpty()?badge.get("name"):Sites.NAMES[site];}
-        String photoData(){return !photo.isEmpty()?photo:badge.get("avatar");}
+        String aiName(){return !hideIdentity&&!alias.isEmpty()?alias:!badge.get("name").isEmpty()?badge.get("name"):Sites.NAMES[site];}
+        String photoData(){return !hideIdentity&&!photo.isEmpty()?photo:badge.get("avatar");}
         String value(String key){
             String manual=key.equals("used")?(used<0?"":String.valueOf(used)):key.equals("extra")?extra:key.equals("video")?videos:reset;
             return manualWins(key,manual)?manual:badge.get(key);
         }
-        boolean manualWins(String key,String manual){return !manual.isEmpty()&&noted>=badge.at(key);}
-        boolean manual(String key){return !value(key).isEmpty()&&noted>=badge.at(key);}
+        boolean manualWins(String key,String manual){return !hideOldNotes&&!manual.isEmpty()&&noted>=badge.at(key);}
+        boolean manual(String key){return !hideOldNotes&&!value(key).isEmpty()&&noted>=badge.at(key);}
         long when(String key){return manual(key)?noted:badge.at(key);}
         double percent(){try{return Double.parseDouble(value("used"));}catch(Exception e){return -1;}}
         void clearNotes(){used=-1;videos="";extra="";reset="";noted=0;}
+        String hint(){return badge.get("hint");}
+        boolean different(Badge next,String field){
+            return !badge.get(field).isEmpty()&&!next.get(field).isEmpty()&&!badge.get(field).equals(next.get(field));
+        }
         void restoreBadge(Badge next){
-            if("out".equals(next.get("state"))||(!badge.get("name").isEmpty()&&!next.get("name").isEmpty()&&!badge.get("name").equals(next.get("name")))){
-                clearNotes();signedIn=false;
+            if("out".equals(next.get("state"))||different(next,"name")||different(next,"hint")){
+                hideOldNotes=true;signedIn=false;
             }
+            if(different(next,"hint"))hideIdentity=true;
             badge=next;
         }
         Member(String key,int n,int p,String alias,String duty,long time) {
@@ -50,9 +56,9 @@ final class DeskData {
             this(a.getString(0),a.getInt(1),a.getInt(2),a.getString(3),a.getString(4),a.getLong(5));
             pinned=a.optBoolean(6,false);signedIn=a.optBoolean(7,false);used=a.optInt(8,-1);
             reset=a.optString(9,"");extra=a.optString(10,"");noted=a.optLong(11,0);
-            badge=new Badge(a.optJSONObject(12));alias=a.optString(13,"");photo=a.optString(14,"");videos=a.optString(15,"");number=a.optInt(16,0);
+            badge=new Badge(a.optJSONObject(12));alias=a.optString(13,"");photo=a.optString(14,"");videos=a.optString(15,"");number=a.optInt(16,0);hideOldNotes=a.optBoolean(17);hideIdentity=a.optBoolean(18);
         }
-        JSONArray pack(){return new JSONArray().put(id).put(slot).put(site).put(title).put(role).put(opened).put(pinned).put(signedIn).put(used).put(reset).put(extra).put(noted).put(badge.values).put(alias).put(photo).put(videos).put(number);}
+        JSONArray pack(){return new JSONArray().put(id).put(slot).put(site).put(title).put(role).put(opened).put(pinned).put(signedIn).put(used).put(reset).put(extra).put(noted).put(badge.values).put(alias).put(photo).put(videos).put(number).put(hideOldNotes).put(hideIdentity);}
     }
     static final class Group {
         final String id;

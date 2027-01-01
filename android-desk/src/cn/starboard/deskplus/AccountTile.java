@@ -55,6 +55,8 @@ final class AccountTile {
         String titleText=m.title;
         if(titleText.equals(m.heading())||titleText.equals(m.tag())||m.generic())
             titleText=m.heading().equals(m.tag())?"点头像设置名字":"";
+        if(!m.hint().isEmpty())titleText=m.hint();
+        else if(m.hideIdentity)titleText="账号变化 · 点头像确认";
         if(!m.heading().equals(m.tag())){
             line.addView(tag(m.tag(),Sites.COLORS[m.site],Sites.TINTS[m.site]));a.sep(line,6);
         }

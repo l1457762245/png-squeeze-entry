@@ -63,11 +63,15 @@ final class Badge {
             if(!"out".equals(get("state")))state("unknown",now);
             return "未确认登录";
         }
+        String hint=signal.optString("hint","");
+        boolean goodHint=site==0&&hint.matches("[a-z0-9.+_-]{1,3}[*]{3}[a-z0-9.+_-]{0,2}@[a-z0-9.-]{1,64}[.][a-z]{2,15}");
+        if(goodHint&&!get("hint").isEmpty()&&!get("hint").equals(hint))values=new JSONObject();
         String name=signal.optString("name","").trim();
         if(site==0&&name.matches("[\\p{L}\\p{N} _·.\\-]{1,32}")&&!name.matches(".*[0-9]{5}.*")){
             if(!get("name").isEmpty()&&!get("name").equals(name))values=new JSONObject();
             put("name",name,now);
         }
+        if(goodHint)put("hint",hint,now);
         state("in",now);
         if(site!=0)return "已确认登录";
         StringBuilder got=new StringBuilder();

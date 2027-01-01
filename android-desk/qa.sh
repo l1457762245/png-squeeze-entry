@@ -40,7 +40,7 @@ if test -n "${GITHUB_REPOSITORY:-}"; then
     old=877356430f3eaf59c469885a18c6fa2927e1a2e3
     mkdir -p "$tmp/v30"
     git fetch --quiet --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$old"
-    git archive "$old" android-desk | tar -x -C "$tmp/v30"
+    git -C "$(git rev-parse --show-toplevel)" archive "$old" android-desk | tar -x -C "$tmp/v30"
     OUT="$tmp/old-release" bash "$tmp/v30/android-desk/build.sh"
     grep -q "versionCode='30'" "$tmp/old-release/badging.txt"
     "$bt/apksigner" sign --ks "$tmp/temp.p12" --ks-pass env:TEMP_PASS --out "$tmp/previous.apk" "$tmp/old-release/AiDesk-unsigned.apk"
