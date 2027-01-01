@@ -702,6 +702,7 @@ public final class Main extends Screen {
             .putExtra("paste",bodyText!=null);
         try {
             dest.putExtra("confirmed",m.signedIn).putExtra("cardRead",autoCards());
+            dest.putExtra("alias",m.hideIdentity?"":m.alias).putExtra("slotName",m.tag());
             if(autoCards())dest.putExtra("previousCard",m.badge.values.toString());
             startActivityForResult(dest,440);
             boolean first=m.opened==0;
@@ -735,8 +736,15 @@ public final class Main extends Screen {
                 if(a!=null){
                     if(autoCards()&&data.hasExtra("card")){
                         Badge badge=Badge.load(data.getStringExtra("card"));
-                        if(data.getBooleanExtra("signedOut",false)){a.signedIn=false;a.hideOldNotes=true;}
+                        if(data.getBooleanExtra("signedOut",false)){
+                            a.signedIn=false;a.hideOldNotes=true;
+                            if(!a.hint().isEmpty()&&!a.hint().equals(badge.get("hint")))a.hideIdentity=true;
+                        }
                         a.restoreBadge(badge);
+                    }
+                    if(data.hasExtra("typedName")){
+                        String chosen=data.getStringExtra("typedName");
+                        if(chosen!=null&&chosen.length()<=24){a.alias=chosen;a.hideIdentity=false;}
                     }
                     if(data.hasExtra("confirmed")){
                         a.signedIn=data.getBooleanExtra("confirmed",false);pop(a.signedIn?"已在本机标记登录":"已清除登录标记");
@@ -897,7 +905,7 @@ public final class Main extends Screen {
     }
 
     private void help(){
-        info("使用说明  ·  3.1","1　独立登录\n首页卡片是账号位置。首次点开时，在官网核对域名、登录。点头像可以改名字和照片。开启卡片同步后只检查当前打开的官网。绿点表示两分钟内确认过登录，灰点表示待确认，橙点提示需要登录或网络异常。点额度查时间和手动记录。长按可更改备注，最多添加 32 个位置。网站可能要求重新验证。\n\n"+
+        info("使用说明  ·  3.1","1　独立登录\n首页卡片是账号位置。首次点开时，在官网核对域名、登录。点左侧头像可以改名字和照片，在网页顶部点名字也能直接改名。开启卡片同步后只检查当前打开的官网。绿点表示两分钟内确认过登录，灰点表示待确认，橙点提示需要登录或网络异常。点额度查时间和手动记录。长按可更改备注，最多添加 32 个位置。网站可能要求重新验证。\n\n"+
             "2　轻量切换\n只加载当前网页，切换前请先保存网页里未发送的文字。VPN 分应用时请检查是否包含 AI 工作台。本应用不提供网络代理。\n\n"+
             "3　分配任务\n在「分工」写指令、选择成员，可单独设置职责。到「任务」点「复制并打开」，长按网页输入框粘贴并自己发送。群聊网页模式需逐个确认发送和回贴回复。API 模式仅向已配置的成员发送本次任务和对应分工，按平台计费。\n\n"+
             "4　登录受限\n部分第三方登录不支持内置网页。可使用网站提供的邮箱登录，或从网页菜单打开外部浏览器。外部登录不与卡片共享。\n\n"+

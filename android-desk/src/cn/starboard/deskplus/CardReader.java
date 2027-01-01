@@ -51,7 +51,7 @@ final class CardReader {
         return new Intent().putExtra("member",activity.getIntent().getStringExtra("id"))
                 .putExtra("card",badge.values.toString()).putExtra("signedOut",signedOut);
     }
-    private void send(){activity.setResult(android.app.Activity.RESULT_OK,result());}
+    private void send(){activity.saveSignals();}
     private void hint(String s){
         if(site==0 && (s.contains("未见额度")||s.contains("未确认")))
             activity.info(s,"在 Muse 里打开菜单 → 设置，让用量出现在屏幕上，再点「同步」。视频次数要在官网显示剩余次数的页面同步。识别不到时，可返回点头像补充名字与头像，点用量区手动记录。");

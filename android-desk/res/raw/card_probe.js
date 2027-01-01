@@ -97,15 +97,19 @@
       const n=+(m[1]||m[2]||m[3]);
       if(n<=100)record('used',Math.round((/left|remaining|剩余|还剩/i.test(m[0])?100-n:n)*100)/100);
     }
+    const usageLine=s.match(/(?:^|[\s·|])(?:usage|用量|使用情况)\s*[:：]?\s*(\d{1,3}(?:\.\d+)?)\s*%\s*(used|left|remaining|已用|剩余)/i);
+    if(usageLine&&!/(?:额外|extra|additional|video|storage|视频|存储)\s*$/i.test(s.slice(0,usageLine.index))&&+usageLine[1]<=100){
+      record('used',Math.round((/left|remaining|剩余/i.test(usageLine[2])?100-Number(usageLine[1]):Number(usageLine[1]))*100)/100);
+    }
     if(!/extra|additional|额外|视频|video|storage|存储/i.test(s) && /用量|使用情况|限额|usage|weekly limit/i.test(s) && (s.match(/%/g)||[]).length===1) {
       m=s.match(/(?:已用|已使用|已消耗|used|剩余|remaining)\s*[:：]?\s*(\d{1,3}(?:\.\d+)?)\s*%|(\d{1,3}(?:\.\d+)?)\s*%\s*(?:used|remaining|left)/i);
       if(m && +(m[1]||m[2])<=100)record('used',Math.round((/remaining|left|剩余/i.test(m[0])?100-+(m[1]||m[2]):+(m[1]||m[2]))*100)/100);
     }
-    const video=/(?:视频(?:生成)?(?:次数|数量|额度)?\s*[:：]?\s*(?:还?剩(?:余|下)?|可用|可生成|还可生成)(?:次数|额度)?\s*[:：]?\s*(\d{1,6})\s*(?:次|条|个|段)?|(?:剩余|还剩|还可生成|可生成)\s*[:：]?\s*(\d{1,6})\s*(?:次|个|条|段)?\s*(?:生成)?视频|(?:video (?:generations?|credits?)|videos?)\s*(?:remaining|left|available)\s*[:：]?\s*(\d{1,6})|(\d{1,6})\s*(?:videos?|video generations?|video credits?)\s*(?:remaining|left|available)|(?:video generations?|videos?)\s*[:：]?\s*(\d{1,6})\s*(?:remaining|left))(?!(?:\d|[.,，]\d|\s*[%/％]))/ig;
+    const video=/(?:视频(?:生成)?(?:次数|数量|额度)?\s*[:：]?\s*(?:还?剩(?:余|下)?|余|可用|可生成|还可生成)(?:次数|额度)?\s*[:：]?\s*(\d{1,6})\s*(?:次|条|个|段)?|(?:剩余|还剩|还可生成|可生成)\s*[:：]?\s*(\d{1,6})\s*(?:次|个|条|段)?\s*(?:生成)?视频|(?:video (?:generations?|credits?)|videos?)\s*(?:remaining|left|available)\s*[:：]?\s*(\d{1,6})|(\d{1,6})\s*(?:videos?|video generations?|video credits?)\s*(?:remaining|left|available)|(?:video generations?|videos?)\s*[:：]?\s*(\d{1,6})\s*(?:remaining|left))(?!(?:\d|[.,，]\d|\s*[%/％]))/ig;
     while((m=video.exec(s)))if(!/credits?/i.test(m[0])&&!/[\d.,，]/.test(s[m.index-1]||''))record('video',+(m[1]||m[2]||m[3]||m[4]||m[5]));
     const extra=/(?:额外(?:的)?(?:词元|代币|令牌|tokens?)\s*(?:余额|还剩|剩余|可用)?|(?:additional|extra)(?: muse)? tokens?(?: balance| left| remaining)?)\s*[:：]?\s*(\d[\d,，]*(?:\.\d+)?)\s*(亿|万|[kmb])?(?![\d.,，]|\s*[%％])|(\d[\d,，]*(?:\.\d+)?)\s*(亿|万|[kmb])?\s*(?:个)?\s*(?:额外(?:的)?(?:词元|代币|令牌)|(?:additional|extra)(?: muse)? tokens?)(?: remaining| left)?/ig;
     while((m=extra.exec(s))){
-      if(/(?:buy|purchase|购买|已用|used|消耗)/i.test(s.slice(Math.max(0,m.index-12),m.index)) || /^(?:\s*(?:used|spent|已用|已消耗))/i.test(s.slice(extra.lastIndex)))continue;
+      if(/(?:buy|purchase|购买|已用|used|消耗|已使用|use|spent)\s*[:：]?\s*$/i.test(s.slice(Math.max(0,m.index-16),m.index)) || /^(?:\s*(?:used|spent|已用|已消耗))/i.test(s.slice(extra.lastIndex)))continue;
       let n=normNum(m[1]||m[3]);
       if(Number.isFinite(n)&&n<=1e14)record('extra',String(n)+(m[2]||m[4]||'').toUpperCase());
     }

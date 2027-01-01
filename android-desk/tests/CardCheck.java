@@ -49,6 +49,7 @@ public final class CardCheck extends Screen {
         long time=System.currentTimeMillis();
         Badge badge=new Badge();
         badge.apply(0,raw,time);
+        android.util.Log.i("CardCheck","Offline fixture only: "+badge.get("state")+" "+badge.get("name")+" "+badge.get("used")+" "+badge.get("extra")+" "+badge.get("video")+" "+badge.get("reset"));
         want("松果".equals(badge.get("name"))&&"31".equals(badge.get("used"))&&"450".equals(badge.get("extra"))&&"0".equals(badge.get("video"))&&"1月3日".equals(badge.get("reset")),"WebView fields");
         want(Badge.decode(badge.get("avatar"))!=null,"WebView thumbnail");
         want(badge.recent(time)&&!badge.recent(time-1)&&!badge.recent(time+120000)&&"待确认".equals(badge.status(time+120000,false))&&"网络断开".equals(badge.status(time,true)),"freshness");

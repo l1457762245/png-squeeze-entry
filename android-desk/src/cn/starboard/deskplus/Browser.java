@@ -18,7 +18,8 @@ public abstract class Browser extends Screen {
     private int site;
     private WebView web;
     private CardReader reader;
-    private TextView domain,notice;
+    private TextView domain,notice,webName;
+    private String typedName;
     private ProgressBar progress;
     private ValueCallback<Uri[]> pick;
     private boolean hasError,leaving;
@@ -80,7 +81,8 @@ public abstract class Browser extends Screen {
         TextView swap=button("‹  切换",ACCENT,MINT,v->closePage());pad(swap,10,0,10,0);
         top.addView(swap,lp(W,42));sep(top,10);
         LinearLayout name=stack();
-        name.addView(line(req.getStringExtra("title"),16,INK,true));gap(name,3);
+        webName=line(req.getStringExtra("title"),16,INK,true);name.addView(webName,lp(M,W));gap(name,3);
+        name.setOnClickListener(v->setLocalName());name.setContentDescription("设置当前 AI 名字");name.setFocusable(true);
         domain=line(Sites.host(Sites.HOME[site]),12,MUTED,false);domain.setEllipsize(android.text.TextUtils.TruncateAt.START);
         name.addView(domain,lp(M,W));top.addView(name,flex());
         if(req.getBooleanExtra("cardRead",false)){
@@ -98,6 +100,27 @@ public abstract class Browser extends Screen {
         notice.setVisibility(View.GONE);root.addView(notice,lp(M,W));
         if(req.getBooleanExtra("paste",false))message("指令已复制，长按输入框粘贴并发送。点此收起。",false);
     }
+    private Intent returned(){
+        Intent i=reader==null?new Intent().putExtra("member",getIntent().getStringExtra("id")):reader.result();
+        if(typedName!=null)i.putExtra("typedName",typedName);
+        return i;
+    }
+    void saveSignals(){
+        setResult(RESULT_OK,returned());
+    }
+    private void setLocalName(){
+        EditText input=input("这位 AI 叫什么",1,1);
+        input.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(24)});
+        input.setText(typedName==null?getIntent().getStringExtra("alias"):typedName);input.selectAll();
+        LinearLayout box=stack();pad(box,22,12,22,8);box.addView(input,lp(M,W));gap(box,9);
+        box.addView(label("名字只保存在本机，首页、群聊和任务一起更新。留空恢复自动识别。",13,MUTED,false));
+        new AlertDialog.Builder(this).setTitle("设置 AI 名字").setView(box).setNegativeButton("取消",null)
+            .setPositiveButton("保存",(d,k)->{
+                typedName=input.getText().toString().trim();
+                webName.setText(typedName.isEmpty()?getIntent().getStringExtra("slotName"):typedName+" · "+getIntent().getStringExtra("slotName"));
+                saveSignals();pop("点「切换」返回列表查看");
+            }).show();
+    }
     private void home(){if(web!=null)web.loadUrl(Sites.HOME[site]);}
     private void message(String s,boolean bad){
         notice.setText(s);notice.setTextColor(bad?WARN:ACCENT);notice.setBackgroundColor(bad?0xffffeee9:MINT);
@@ -105,13 +128,14 @@ public abstract class Browser extends Screen {
     }
     private void menu(){
         boolean confirmed=getIntent().getBooleanExtra("confirmed",false);
-        String[] choices={"返回平台首页","查看当前域名","外部打开官网","登录遇到问题",confirmed?"取消登录标记并返回":"我已登录，标记并返回"};
+        String[] choices={"返回平台首页","查看当前域名","外部打开官网","登录遇到问题",confirmed?"取消登录标记并返回":"我已登录，标记并返回","设置当前 AI 名字"};
         new AlertDialog.Builder(this).setTitle(Sites.NAMES[site]).setItems(choices,(d,i)->{
             if(i==0)home();
             else if(i==1)info("当前页面域名",domain.getText().toString());
             else if(i==2)external();
+            else if(i==5)setLocalName();
             else if(i==4){
-                Intent response=reader==null?new Intent():reader.result();
+                Intent response=returned();
                 setResult(RESULT_OK,response.putExtra("confirmed",!confirmed).putExtra("member",getIntent().getStringExtra("id")));closePage();
             }
             else info("登录提示","若网站提供邮箱或手机号登录，请优先使用。部分网站限制内置浏览器或第三方快捷登录。\n\n如果必须使用外部浏览器，请注意它的登录状态与本卡片分开。若加载失败，检查网络以及 VPN 的分应用设置。");
