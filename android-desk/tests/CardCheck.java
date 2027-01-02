@@ -35,12 +35,20 @@ public final class CardCheck extends Screen {
             web.getSettings().setBlockNetworkLoads(true);
             reader=new CardReader(this,web,0,banner,this::signal);
             web.setWebViewClient(new WebViewClient(){
-                @Override public void onPageFinished(WebView view,String url){reader.loaded();}
+                @Override public void onPageFinished(WebView view,String url){
+                    android.util.Log.i("CardCheck","offline page ready, first party="+Badge.allowed(0,view.getUrl())+" shown="+view.isShown());
+                    reader.loaded();
+                }
             });
             sample="<meta name=viewport content='width=device-width'><header><button aria-label='Profile menu'>Sample</button>"
                 +"<span data-testid='muse-name'>松果</span><img alt='Muse avatar' src='data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2216%22 height=%2216%22%3E%3Ccircle cx=%228%22 cy=%228%22 r=%228%22 fill=%22blue%22/%3E%3C/svg%3E'></header>"
                 +"<section><h2>本周用量</h2>本周已用 31% · 额外词元 450 · 视频剩余 0 次 · 1月3日重置</section>";
-            web.loadDataWithBaseURL("https://muse.ai/","<meta name=viewport content='width=device-width,initial-scale=1'><header><button>Sign in</button></header>","text/html","UTF-8",null);
+            web.loadDataWithBaseURL("https://muse.ai/","<meta name=viewport content='width=device-width,initial-scale=1'><header><button>Sign in</button></header>","text/html","UTF-8","https://muse.ai/");
+            web.postDelayed(()->{
+                if(stage>=6)return;
+                android.util.Log.i("CardCheck","synthetic focus="+web.hasWindowFocus()+" url trusted="+Badge.allowed(0,web.getUrl())+" visible="+web.isShown());
+                web.evaluateJavascript(probe,raw->android.util.Log.i("CardCheck","fixture response size="+(raw==null?0:raw.length())));
+            },5400);
             web.postDelayed(()->{if(stage<6)fail(new AssertionError("session transition timeout at "+stage));},8700);
         }catch(Throwable x){fail(x);}
     }
@@ -55,6 +63,7 @@ public final class CardCheck extends Screen {
     private void signal(){
         try{
             Badge b=Badge.load(reader.result().getStringExtra("card"));
+            android.util.Log.i("CardCheck","fixture step "+stage+" state="+b.get("state")+" avatar="+!b.get("avatar").isEmpty());
             if(stage==0&&"out".equals(b.get("state"))){
                 stage=1;changedAt=SystemClock.uptimeMillis();
                 replace("<header><div role='button' aria-label='我的账号'><div style='width:50px;height:50px;background-image:linear-gradient(90deg,red,blue)' role='img' aria-label='Your profile picture'></div><span>river31@example.test</span></div></header>");

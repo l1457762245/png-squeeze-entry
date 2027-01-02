@@ -87,6 +87,7 @@ final class CardReader {
     void check(boolean tapped){
         if(!resumed||activity.isFinishing()||activity.isDestroyed())return;
         if(!ready||script.isEmpty()||!Badge.allowed(site,web.getUrl())||!web.isShown()){
+            if(ready&&!script.isEmpty()&&Badge.allowed(site,web.getUrl())&&!web.isShown())schedule(500);
             if(tapped)activity.pop("请等官网加载完成，登录跳转页不做同步");
             finishPending();return;
         }
