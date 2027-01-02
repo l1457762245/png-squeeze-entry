@@ -2,45 +2,45 @@
  <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="35"/>
  <uses-permission android:name="android.permission.INTERNET"/>
  <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
- <application android:allowBackup="false" android:label="AI 工作台 3" android:theme="@style/Desk" android:icon="@mipmap/icon" android:usesCleartextTraffic="false" android:supportsRtl="true" android:enableOnBackInvokedCallback="false" android:resizeableActivity="true">
-  <activity android:name=".Main" android:exported="true" android:launchMode="singleTop" android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize">
+ <application android:allowBackup="false" android:label="AI 工作台 3.1" android:theme="@style/Desk" android:icon="@mipmap/icon" android:usesCleartextTraffic="false" android:supportsRtl="true" android:enableOnBackInvokedCallback="false" android:resizeableActivity="true">
+  <activity android:name="cn.starboard.deskplus.Main" android:exported="true" android:launchMode="singleTop" android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize">
    <intent-filter>
     <action android:name="android.intent.action.MAIN"/>
     <category android:name="android.intent.category.LAUNCHER"/>
    </intent-filter>
   </activity>
-  <activity android:name=".Slots$P0" android:process=":p0" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize"/>
-  <activity android:name=".Slots$P1" android:process=":p1" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize"/>
-  <activity android:name=".Slots$P2" android:process=":p2" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize"/>
-  <activity android:name=".Slots$P3" android:process=":p3" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize"/>
-  <activity android:name=".Slots$P4" android:process=":p4" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize"/>
-  <activity android:name=".Slots$P5" android:process=":p5" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize"/>
-  <activity android:name=".Slots$P6" android:process=":p6" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize"/>
-  <activity android:name=".Slots$P7" android:process=":p7" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize"/>
-  <activity android:name=".Slots$P8" android:process=":p8" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize"/>
-  <activity android:name=".Slots$P9" android:process=":p9" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize"/>
-  <activity android:name=".Slots$P10" android:process=":p10" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize"/>
-  <activity android:name=".Slots$P11" android:process=":p11" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize"/>
-  <activity android:name=".Slots$P12" android:process=":p12" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize"/>
-  <activity android:name=".Slots$P13" android:process=":p13" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize"/>
-  <activity android:name=".Slots$P14" android:process=":p14" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize"/>
-  <activity android:name=".Slots$P15" android:process=":p15" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize"/>
-  <activity android:name=".Slots$P16" android:process=":p16" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize"/>
-  <activity android:name=".Slots$P17" android:process=":p17" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize"/>
-  <activity android:name=".Slots$P18" android:process=":p18" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize"/>
-  <activity android:name=".Slots$P19" android:process=":p19" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize"/>
-  <activity android:name=".Slots$P20" android:process=":p20" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize"/>
-  <activity android:name=".Slots$P21" android:process=":p21" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize"/>
-  <activity android:name=".Slots$P22" android:process=":p22" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize"/>
-  <activity android:name=".Slots$P23" android:process=":p23" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize"/>
-  <activity android:name=".Slots$P24" android:process=":p24" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize"/>
-  <activity android:name=".Slots$P25" android:process=":p25" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize"/>
-  <activity android:name=".Slots$P26" android:process=":p26" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize"/>
-  <activity android:name=".Slots$P27" android:process=":p27" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize"/>
-  <activity android:name=".Slots$P28" android:process=":p28" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize"/>
-  <activity android:name=".Slots$P29" android:process=":p29" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize"/>
-  <activity android:name=".Slots$P30" android:process=":p30" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize"/>
-  <activity android:name=".Slots$P31" android:process=":p31" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize"/>
- <activity android:name=".Manager" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize"/>
+  <activity android:name="cn.starboard.deskplus.Slots$P0" android:process=":p0" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize"/>
+  <activity android:name="cn.starboard.deskplus.Slots$P1" android:process=":p1" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize"/>
+  <activity android:name="cn.starboard.deskplus.Slots$P2" android:process=":p2" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize"/>
+  <activity android:name="cn.starboard.deskplus.Slots$P3" android:process=":p3" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize"/>
+  <activity android:name="cn.starboard.deskplus.Slots$P4" android:process=":p4" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize"/>
+  <activity android:name="cn.starboard.deskplus.Slots$P5" android:process=":p5" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize"/>
+  <activity android:name="cn.starboard.deskplus.Slots$P6" android:process=":p6" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize"/>
+  <activity android:name="cn.starboard.deskplus.Slots$P7" android:process=":p7" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize"/>
+  <activity android:name="cn.starboard.deskplus.Slots$P8" android:process=":p8" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize"/>
+  <activity android:name="cn.starboard.deskplus.Slots$P9" android:process=":p9" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize"/>
+  <activity android:name="cn.starboard.deskplus.Slots$P10" android:process=":p10" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize"/>
+  <activity android:name="cn.starboard.deskplus.Slots$P11" android:process=":p11" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize"/>
+  <activity android:name="cn.starboard.deskplus.Slots$P12" android:process=":p12" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize"/>
+  <activity android:name="cn.starboard.deskplus.Slots$P13" android:process=":p13" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize"/>
+  <activity android:name="cn.starboard.deskplus.Slots$P14" android:process=":p14" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize"/>
+  <activity android:name="cn.starboard.deskplus.Slots$P15" android:process=":p15" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize"/>
+  <activity android:name="cn.starboard.deskplus.Slots$P16" android:process=":p16" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize"/>
+  <activity android:name="cn.starboard.deskplus.Slots$P17" android:process=":p17" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize"/>
+  <activity android:name="cn.starboard.deskplus.Slots$P18" android:process=":p18" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize"/>
+  <activity android:name="cn.starboard.deskplus.Slots$P19" android:process=":p19" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize"/>
+  <activity android:name="cn.starboard.deskplus.Slots$P20" android:process=":p20" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize"/>
+  <activity android:name="cn.starboard.deskplus.Slots$P21" android:process=":p21" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize"/>
+  <activity android:name="cn.starboard.deskplus.Slots$P22" android:process=":p22" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize"/>
+  <activity android:name="cn.starboard.deskplus.Slots$P23" android:process=":p23" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize"/>
+  <activity android:name="cn.starboard.deskplus.Slots$P24" android:process=":p24" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize"/>
+  <activity android:name="cn.starboard.deskplus.Slots$P25" android:process=":p25" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize"/>
+  <activity android:name="cn.starboard.deskplus.Slots$P26" android:process=":p26" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize"/>
+  <activity android:name="cn.starboard.deskplus.Slots$P27" android:process=":p27" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize"/>
+  <activity android:name="cn.starboard.deskplus.Slots$P28" android:process=":p28" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize"/>
+  <activity android:name="cn.starboard.deskplus.Slots$P29" android:process=":p29" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize"/>
+  <activity android:name="cn.starboard.deskplus.Slots$P30" android:process=":p30" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize"/>
+  <activity android:name="cn.starboard.deskplus.Slots$P31" android:process=":p31" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize"/>
+ <activity android:name="cn.starboard.deskplus.Manager" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize"/>
  </application>
 </manifest>

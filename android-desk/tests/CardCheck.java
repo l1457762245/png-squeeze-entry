@@ -81,7 +81,7 @@ public final class CardCheck extends Screen {
         Collections.reverse(db.members);db.save();db=new DeskData(this);main=db.get(stable);
         want(main.number==1&&main.slot==4&&"松果".equals(main.heading())&&"0".equals(main.value("video")),"slot and field persistence");
         Member check=new Member(new JSONArray(main.pack().toString()));
-        check.noted=time+100;check.videos="8";want("8".equals(check.value("video"))&&check.manual("video"),"manual overlay");
+        check.saveNotes(-1,"","","8",time+100);want("8".equals(check.value("video"))&&check.manual("video"),"manual overlay");
         check.badge.apply(0,new JSONObject().put("state","in").put("video",2),time+200);
         want("2".equals(check.value("video"))&&!check.manual("video")&&check.when("used")==time,"partial updates");
         want(!check.manual("used")&&!check.manual("extra")&&!check.manual("reset")&&check.when("extra")==time&&check.when("reset")==time,"unrelated notes must not refresh website fields");

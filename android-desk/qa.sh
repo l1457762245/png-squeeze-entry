@@ -29,13 +29,13 @@ cat >"$tmp/card/AndroidManifest.xml" <<'MANIFEST'
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="cn.starboard.deskplus" android:versionCode="32" android:versionName="test">
 <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="35"/>
 <application android:allowBackup="false" android:theme="@style/Desk" android:label="Offline card tests">
-<activity android:name=".CardCheck" android:exported="true"/>
+<activity android:name="cn.starboard.deskplus.CardCheck" android:exported="true"/>
 </application>
 </manifest>
 MANIFEST
 OUT="$tmp/qa-output" bash "$tmp/card/build.sh"
 "$bt/apksigner" sign --ks "$tmp/temp.p12" --ks-pass env:TEMP_PASS --out "$tmp/card.apk" "$tmp/qa-output/AiDesk-unsigned.apk"
-# Exercise an actual 3.0-to-3.1 upgrade, both signed with the same ephemeral test key.
+# Check independent installation beside 3.0 with two disposable certificates.
 if test -n "${GITHUB_REPOSITORY:-}"; then
     old=877356430f3eaf59c469885a18c6fa2927e1a2e3
     mkdir -p "$tmp/v30"
@@ -43,7 +43,8 @@ if test -n "${GITHUB_REPOSITORY:-}"; then
     git -C "$(git rev-parse --show-toplevel)" archive "$old" android-desk | tar -x -C "$tmp/v30"
     OUT="$tmp/old-release" bash "$tmp/v30/android-desk/build.sh"
     grep -q "versionCode='30'" "$tmp/old-release/badging.txt"
-    "$bt/apksigner" sign --ks "$tmp/temp.p12" --ks-pass env:TEMP_PASS --out "$tmp/previous.apk" "$tmp/old-release/AiDesk-unsigned.apk"
+    keytool -genkeypair -keystore "$tmp/other.p12" -alias prior -keyalg RSA -keysize 2048 -storepass:env TEMP_PASS -validity 3 -dname "CN=Legacy QA only" >/dev/null
+    "$bt/apksigner" sign --ks "$tmp/other.p12" --ks-pass env:TEMP_PASS --out "$tmp/previous.apk" "$tmp/old-release/AiDesk-unsigned.apk"
 fi
 unset TEMP_PASS
 export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
@@ -82,10 +83,16 @@ if test -f "$tmp/previous.apk"; then
   grep -q 'versionName=3.0' "$tmp/v30info"
 fi
 adb install -r "$tmp/debug.apk"
-adb shell dumpsys package cn.starboard.deskplus > "$tmp/v31info"
+adb shell dumpsys package cn.starboard.aicards > "$tmp/v31info"
 grep -q 'versionName=3.1' "$tmp/v31info"
-if test -f "$tmp/previous.apk"; then echo 'PASS in-place upgrade from Android release 3.0 with matching disposable test signature' | tee output/upgrade.txt;fi
-adb shell am start -W -n cn.starboard.deskplus/.Main
+if test -f "$tmp/previous.apk"; then
+  adb shell dumpsys package cn.starboard.deskplus > "$tmp/v30again"
+  grep -q 'versionName=3.0' "$tmp/v30again"
+  grep -q "name='cn.starboard.aicards' versionCode='31'" output/badging.txt
+  grep -q "application-label:'AI 工作台 3.1'" output/badging.txt
+  echo 'PASS 3.1 coexists with 3.0, different app IDs and different temporary certificates' | tee output/coexist.txt
+fi
+adb shell am start -W -n cn.starboard.aicards/cn.starboard.deskplus.Main
 sleep 3
 snap(){
   adb shell uiautomator dump /sdcard/ui.xml >/dev/null
@@ -93,7 +100,7 @@ snap(){
   echo "Received $1 UI tree"
   python3 - "$tmp/ui.xml" <<'LABELS'
 import sys,xml.etree.ElementTree as E
-print([e.get('text') for e in E.parse(sys.argv[1]).iter() if e.get('text') and e.get('package')=='cn.starboard.deskplus'])
+print([e.get('text') for e in E.parse(sys.argv[1]).iter() if e.get('text') and e.get('package')=='cn.starboard.aicards'])
 LABELS
 }
 tap(){
@@ -119,9 +126,9 @@ snap login
 grep -q '管理员登录' "$tmp/ui.xml"
 grep -q 'admin' "$tmp/ui.xml"
 echo 'PASS Android 15 install, launch, fields and version tap into admin' | tee output/ui-checks.txt
-adb shell am force-stop cn.starboard.deskplus
+adb shell am force-stop cn.starboard.aicards
 adb install -r "$tmp/card.apk"
-adb shell am start -W -n cn.starboard.deskplus/.CardCheck
+adb shell am start -W -n cn.starboard.aicards/cn.starboard.deskplus.CardCheck
 sleep 6
 snap account-cards
 adb logcat -d -s CardCheck:I AndroidRuntime:E | tail -50

@@ -11,7 +11,7 @@ trap 'rm -rf "$TEMP"' EXIT
 t="$TEMP"
 mkdir -p "$t/classes" "$t/java"
 "$BT/aapt2" compile --dir res -o "$t/res.zip"
-"$BT/aapt2" link --manifest AndroidManifest.xml -I "$JAR" --java "$t/java" -o "$t/desk.apk" "$t/res.zip"
+"$BT/aapt2" link --manifest AndroidManifest.xml --rename-manifest-package cn.starboard.aicards -I "$JAR" --java "$t/java" -o "$t/desk.apk" "$t/res.zip"
 javac -encoding UTF-8 -g:none -source 8 -target 8 -Xlint:-options -bootclasspath "$JAR:$BT/core-lambda-stubs.jar" -d "$t/classes" $(find src "$t/java" -name '*.java')
 (cd "$t/classes" && zip -q -r ../code.jar .)
 "$BT/d8" --release --lib "$JAR" --min-api 28 --output "$t" "$t/code.jar"

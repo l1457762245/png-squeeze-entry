@@ -697,7 +697,7 @@ public final class Main extends Screen {
         if(!db.sp.contains("read31")){syncChoice(()->open(m,bodyText),false);return;}
         opening=true;
         if(bodyText!=null)copy(bodyText);
-        Intent dest=new Intent().setClassName(this,getPackageName()+".Slots$P"+m.slot);
+        Intent dest=new Intent().setClassName(this,Slots.class.getName()+"$P"+m.slot);
         dest.putExtra("id",m.id).putExtra("title",m.display()).putExtra("site",m.site).putExtra("slot",m.slot)
             .putExtra("paste",bodyText!=null);
         try {
