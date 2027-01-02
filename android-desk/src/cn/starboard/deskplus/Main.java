@@ -38,8 +38,8 @@ public final class Main extends Screen {
         activation(Auth.load(this).isEmpty()?"":"正在检查授权…");
     }
     private TextView versionButton(){
-        TextView version=button("版本 3.2",ACCENT,0,v->startActivity(new Intent(this,Manager.class)));
-        version.setTextSize(14);version.setContentDescription("版本 3.2 · 管理员登录");
+        TextView version=button("版本 3.3",ACCENT,0,v->startActivity(new Intent(this,Manager.class)));
+        version.setTextSize(14);version.setContentDescription("版本 3.3 · 管理员登录");
         return version;
     }
     private TextView authHint;
@@ -139,38 +139,86 @@ public final class Main extends Screen {
         if(root.getWindowToken()!=null)getSystemService(InputMethodManager.class).hideSoftInputFromWindow(root.getWindowToken(),0);
         if(page==3&&db.group(room)==null)page=0;
         redraw.removeCallbacksAndMessages(null);tab=page;root.removeAllViews();search=null;results=null;chatFeed=null;
-        root.setBackground(new android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
-             new int[]{0xffe4eaff,0xfff5effb,0xffedf5fe}));
+        root.setBackground(new Mist());
         if(tab==3){roomView(db.group(room));return;}
-        LinearLayout header=row();pad(header,16,12,14,10);
-        ImageView logo=new ImageView(this);logo.setBackground(shape(DARK,12,0));logo.setImageResource(R.drawable.mark);
-        header.addView(logo,lp(36,36));sep(header,9);
-        LinearLayout brand=stack();brand.addView(line("AI 工作台",18,NIGHT,true));
-        TextView version=versionButton();version.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);version.setMinHeight(0);pad(version,0,0,0,0);
-        version.setTextColor(BLUE);brand.addView(version,lp(M,23));brand.setOnClickListener(v->version.performClick());header.addView(brand,flex());
+        LinearLayout header=row();pad(header,14,7,12,7);
         if(tab==0){
-            TextView create=button("建群",BLUE,WHITE,v->editGroup(null));pad(create,13,0,13,0);
-            header.addView(create,lp(W,42));sep(header,7);
-            TextView add=primary("＋ 账号",v->addSite());pad(add,11,0,11,0);add.setContentDescription("添加账号");header.addView(add,lp(W,42));
-        }else header.addView(link("使用帮助",v->help()));
+            LinearLayout brand=row();
+            brand.addView(line("工作台",18,0xff131929,true));sep(brand,4);
+            TextView version=versionButton();version.setText("3.3");version.setTextColor(BLUE);version.setTextSize(12);
+            version.setMinHeight(0);pad(version,0,0,0,0);brand.addView(version,lp(28,36));
+            brand.setOnClickListener(v->version.performClick());header.addView(brand,flex());
+            header.addView(tool(3,"分配任务",()->show(1)),lp(32,33));sep(header,6);
+            header.addView(tool(4,"任务列表",()->show(2)),lp(32,33));sep(header,6);
+            header.addView(tool(5,"群聊列表",()->{filter="群聊";query="";homeY=0;scroll.scrollTo(0,0);show(0);}),lp(32,33));sep(header,6);
+            LinearLayout order=row();order.setGravity(Gravity.CENTER);order.setBackground(touch(0x75cfe0ff,22,0xffabbfea));
+            order.addView(new DeskIcon(this,8,BLUE),lp(14,14));sep(order,4);
+            String[] sorts={"最近","名称","用量"};
+            TextView by=line(sorts[sort],13,BLUE,true);order.addView(by);order.setContentDescription("排列顺序");
+            order.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("排列顺序").setItems(new String[]{"最近打开在前","按名称排列","按已用比例从低到高"},(d,i)->{
+                sort=i;db.sp.edit().putInt("order26",i).apply();render();by.setText(sorts[sort]);scroll.scrollTo(0,0);
+            }).show());header.addView(order,lp(65,34));sep(header,6);
+            header.addView(tool(6,"添加账号或建群",this::addMenu),lp(35,35));
+        }else{
+            if(tab==1||tab==2)header.addView(link("‹ 返回",v->home()));
+            header.addView(line(tab==4?"联系人":tab==5?"我":tab==1?"任务分工":"任务记录",19,NIGHT,true),flex());
+            if(tab==4)header.addView(tool(6,"添加账号或建群",this::addMenu),lp(36,36));
+            else header.addView(versionButton());
+        }
         root.addView(header,lp(M,W));
         if(tab==0)toolsRow();
         scroll=new ScrollView(this);scroll.setVerticalScrollBarEnabled(false);scroll.setFillViewport(true);
-        body=stack();body.setFocusableInTouchMode(true);pad(body,14,4,14,12);
+        body=stack();body.setFocusableInTouchMode(true);pad(body,12,3,12,9);
         scroll.addView(body,new ScrollView.LayoutParams(M,W));root.addView(scroll,stretch());
-        if(tab==0)accounts();else if(tab==1)compose();else tasks();
-        View rule=new View(this);rule.setBackgroundColor(LINE);root.addView(rule,new LinearLayout.LayoutParams(M,1));
-        LinearLayout nav=row();pad(nav,8,4,8,6);nav.setBackgroundColor(WHITE);
-        int n=db.pending();String[] names={"会话","分工",n>0?"任务 ("+n+")":"任务"};
+        if(tab==0)accounts();else if(tab==1)compose();else if(tab==2)tasks();else if(tab==4)contacts();else personal();
+        LinearLayout nav=row();pad(nav,12,6,12,7);nav.setBackgroundColor(0xcefbfdff);
+        int[] tabs={0,4,5};String[] names={"消息","联系人","我"};
         for(int i=0;i<3;i++){
-            final int dest=i;boolean current=i==tab;int color=current?ACCENT:MUTED;
-            LinearLayout b=stack();b.setGravity(Gravity.CENTER);b.setBackground(touch(current?MINT:WHITE,16,0));
-            b.addView(new NavIcon(i,color),lp(22,22));gap(b,4);TextView navName=line(names[i],13,color,current);navName.setGravity(Gravity.CENTER);b.addView(navName,lp(M,W));b.setFocusable(true);
+            final int dest=tabs[i];boolean current=dest==(tab==1||tab==2?0:tab);int color=current?BLUE:0xff55687c;
+            LinearLayout b=stack();b.setGravity(Gravity.CENTER);b.setBackground(touch(current?WHITE:0,15,0));
+            b.addView(new DeskIcon(this,i,color),lp(22,22));gap(b,3);TextView navName=line(names[i],12,color,current);navName.setGravity(Gravity.CENTER);b.addView(navName,lp(M,W));b.setFocusable(true);
             b.setOnClickListener(v->{if(tab==dest)scroll.smoothScrollTo(0,0);else show(dest);});
-            nav.addView(b,new LinearLayout.LayoutParams(0,dp(56),1));
+            nav.addView(b,new LinearLayout.LayoutParams(0,dp(50),1));
         }
         root.addView(nav,lp(M,W));body.requestFocus();
         if(tab==0&&homeY>0)scroll.post(()->{if(tab==0)scroll.scrollTo(0,homeY);});
+    }
+    private View tool(int k,String desc,Runnable action){
+        DeskIcon b=new DeskIcon(this,k,k==6?0xff121c32:0xff566580);b.setContentDescription(desc);b.setFocusable(true);
+        pad(b,8,8,8,8);b.setBackground(touch(0xeaffffff,k==6?22:9,0x99ffffff));b.setOnClickListener(v->action.run());return b;
+    }
+    private void addMenu(){
+        new AlertDialog.Builder(this).setTitle("添加").setItems(new String[]{"添加账号","创建群聊","分配任务","查看任务"},(d,i)->{
+            if(i==0)addSite();else if(i==1)editGroup(null);else show(i-1);
+        }).show();
+    }
+    private void option(String title,String detail,Runnable go){
+        LinearLayout line=row();pad(line,13,12,12,12);line.setBackground(touch(0xeaffffff,15,0xbbffffff));
+        line.addView(line(title,15,Grants.INK,true),flex());line.addView(line(detail,12,MUTED,false));sep(line,8);line.addView(line("›",19,MUTED,false));
+        line.setOnClickListener(v->go.run());body.addView(line,lp(M,W));gap(body,7);
+    }
+    private void personal(){
+        option("密钥管理","管理员登录 · 发码记录",()->startActivity(new Intent(this,Manager.class)));
+        option("工作台授权","已激活",this::licenseMenu);
+        option("账号同步",autoCards()?"已开启":"未开启",()->syncChoice(()->show(5),true));
+        option("分配任务","选择成员",()->show(1));option("任务列表",db.pending()+" 项待办",()->show(2));
+        option("使用说明","版本 3.3",this::help);
+    }
+    private void contacts(){
+        option("创建群聊",db.groups.size()+" 个群聊",()->editGroup(null));
+        for(int i=0;i<Sites.NAMES.length;i++){
+            final int k=i;int n=0;for(Member m:db.members)if(m.site==i)n++;
+            LinearLayout top=row();top.addView(line(Sites.NAMES[i]+"  ·  "+n,14,NIGHT,true),flex());
+            top.addView(Grants.action(this,"＋ 添加",BLUE,0,()->edit(k,null)));body.addView(top,lp(M,W));
+            for(Member m:db.members)if(m.site==i){
+                LinearLayout each=row();each.setBackground(touch(0xe6ffffff,13,0));pad(each,10,7,6,7);
+                View photo=AccountTile.portrait(this,m,18);photo.setOnClickListener(v->identity(m));each.addView(photo,lp(37,37));sep(each,10);
+                LinearLayout names=stack();names.addView(line(m.display(),15,Grants.INK,true));
+                if(!m.hint().isEmpty()){gap(names,3);names.addView(line(m.hint(),12,MUTED,false));}
+                each.addView(names,flex());each.addView(Grants.action(this,"管理",BLUE,0,()->memberMenu(m)));
+                each.setOnClickListener(v->open(m,null));body.addView(each,lp(M,W));gap(body,5);
+            }
+        }
     }
     private void title(String s,String note){
         gap(body,9);body.addView(label(s,23,INK,true));gap(body,6);
@@ -190,36 +238,34 @@ public final class Main extends Screen {
         public void onTextChanged(CharSequence a,int b,int c,int d){fn.accept(a.toString());}
     };}
     private void toolsRow(){
-        LinearLayout r=row();pad(r,14,1,14,7);
-        search=input("搜索账号、群聊或任务",1,1);search.setTextSize(15);search.setBackground(shape(WHITE,14,0));search.setText(query);
+        LinearLayout r=row();r.setBackground(shape(0xbeffffff,17,0x99ffffff));pad(r,12,0,10,0);
+        r.addView(new DeskIcon(this,7,0xff8391a5),lp(16,16));sep(r,6);
+        search=input("搜索对话、账号或群聊",1,1);search.setTextSize(14);search.setMinHeight(0);search.setBackgroundColor(0);search.setText(query);
+        pad(search,0,0,0,0);search.setGravity(Gravity.CENTER_VERTICAL);
         search.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         search.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);search.setSaveEnabled(false);
         search.setOnEditorActionListener((v,k,e)->{getSystemService(InputMethodManager.class).hideSoftInputFromWindow(v.getWindowToken(),0);return true;});
         search.addTextChangedListener(changes(t->{query=t;redraw.removeCallbacksAndMessages(null);redraw.postDelayed(()->{if(tab==0&&authorized){render();scroll.scrollTo(0,0);}},130);}));
-        r.addView(search,new LinearLayout.LayoutParams(0,dp(47),1));sep(r,7);
-        String[] sorts={"最近","名称","用量"};
-        TextView by=button(sorts[sort]+" ﹀",NIGHT,0x99ffffff,v->new AlertDialog.Builder(this).setTitle("排列顺序").setItems(new String[]{"最近打开在前","按名称排列","按已用比例从低到高"},(d,i)->{sort=i;db.sp.edit().putInt("order26",i).apply();render();v.post(()->((TextView)v).setText(sorts[sort]+" ﹀"));scroll.scrollTo(0,0);}).show());
-        pad(by,10,0,10,0);r.addView(by,lp(W,46));root.addView(r,lp(M,W));
+        r.addView(search,new LinearLayout.LayoutParams(0,dp(40),1));LinearLayout.LayoutParams margins=lp(M,W);
+        margins.setMargins(dp(12),0,dp(12),dp(8));root.addView(r,margins);
         HorizontalScrollView bar=new HorizontalScrollView(this);bar.setHorizontalScrollBarEnabled(false);
-        LinearLayout chips=row();pad(chips,14,2,8,8);
+        bar.setBackground(shape(0xabffffff,19,0xbbffffff));bar.setClipToOutline(true);
+        LinearLayout chips=row();pad(chips,6,4,6,4);
         ArrayList<String> tags=new ArrayList<>(Arrays.asList("全部","群聊","Muse","在线"));for(int si=1;si<Sites.NAMES.length;si++)tags.add(Sites.NAMES[si]);tags.add("已标登录");
         for(String name:tags){
             boolean active=filter.equals(name);
-            TextView chip=button(name,active?WHITE:MUTED,active?NIGHT:0x99ffffff,v->{
+            TextView chip=button(name,active?BLUE:MUTED,active?WHITE:0,v->{
                 filter=name;for(int k=0;k<chips.getChildCount();k++){
-                    View child=chips.getChildAt(k);if(child instanceof TextView){boolean on=child==v;((TextView)child).setTextColor(on?WHITE:MUTED);child.setBackground(touch(on?NIGHT:0x99ffffff,18,0));}}
+                    View child=chips.getChildAt(k);if(child instanceof TextView){boolean on=child==v;((TextView)child).setTextColor(on?BLUE:MUTED);child.setBackground(touch(on?WHITE:0,13,0));}}
                 render();scroll.scrollTo(0,0);bar.smoothScrollTo(v.getLeft()-(bar.getWidth()-v.getWidth())/2,0);
             });
-            chip.setBackground(touch(active?NIGHT:0x99ffffff,18,0));pad(chip,15,0,15,0);chips.addView(chip,lp(W,39));sep(chips,7);
+            chip.setTextSize(13);chip.setBackground(touch(active?WHITE:0,13,0));pad(chip,12,0,12,0);chips.addView(chip,lp(W,32));sep(chips,4);
             if(active)bar.post(()->bar.scrollTo(chip.getLeft()-(bar.getWidth()-chip.getWidth())/2,0));
         }
-        bar.addView(chips);root.addView(bar,lp(M,W));
+        bar.addView(chips);root.addView(bar,margins);
     }
     private void accounts(){
         results=stack();body.addView(results,lp(M,W));render();
-        LinearLayout extras=row();extras.setGravity(Gravity.CENTER);
-        extras.addView(link("使用帮助",v->help()));extras.addView(link("授权",v->licenseMenu()));extras.addView(link("管理",v->startActivity(new Intent(this,Manager.class))));
-        body.addView(extras,lp(M,W));
     }
     private void licenseMenu(){
         new AlertDialog.Builder(this).setTitle("工作台授权").setMessage("已激活。退出授权只会移除工作台登录凭证，保留本机群聊及网页账号。")
@@ -238,16 +284,9 @@ public final class Main extends Screen {
         return false;
     }
     private void render(){
-        if(results==null||!authorized||tab!=0)return;results.removeAllViews();cards.clear();networkDown=Badge.disconnected(this);ArrayList<Object> items=new ArrayList<>();
+        if(authorized&&(tab==4||tab==5)){show(tab);return;}if(results==null||!authorized||tab!=0)return;results.removeAllViews();cards.clear();networkDown=Badge.disconnected(this);ArrayList<Object> items=new ArrayList<>();
         if(filter.equals("Muse")||filter.equals("在线")){
-            LinearLayout strip=row();int count=0,n=0;
-            for(Member person:db.members)if(filter.equals("在线")||person.site==0){
-                count++;if(!networkDown&&autoCards()&&person.badge.recent(System.currentTimeMillis()))n++;
-            }
-            lastCount=n;TextView summary=line((filter.equals("Muse")?"Muse":"全部")+"  "+count+" 个   ·   近期在线 "+n+" 个",13,NIGHT,true);
-            pad(summary,5,0,0,0);strip.addView(summary,flex());
-            TextView prefs=link(autoCards()?"同步说明":"开启同步",v->{if(!autoCards())syncChoice(()->{},false);else info("近期在线","绿点表示最近两分钟在官网识别到登录标志。只检查当前打开的页面，离开后不持续刷新。点账号下方查看记录时间，点头像设置名字和图片。");});
-            prefs.setTextColor(BLUE);prefs.setMinHeight(dp(34));pad(prefs,7,0,7,0);strip.addView(prefs,lp(W,35));results.addView(strip,lp(M,W));gap(results,4);
+            lastCount=0;for(Member m:db.members)if((filter.equals("在线")||m.site==0)&&!networkDown&&autoCards()&&m.badge.recent(System.currentTimeMillis()))lastCount++;
         }
         if(filter.equals("全部")||filter.equals("群聊"))for(Group g:db.groups)if(findInGroup(g))items.add(g);
         for(Member m:db.members){
@@ -262,7 +301,7 @@ public final class Main extends Screen {
             if(sort==2&&usage(a)!=usage(b))return Integer.compare(usage(a),usage(b));
             return Long.compare(moment(b),moment(a));
         });
-        for(Object item:items){if(item instanceof Group)groupCard((Group)item);else memberCard((Member)item);gap(results,9);}
+        for(Object item:items){if(item instanceof Group)groupCard((Group)item);else memberCard((Member)item);gap(results,8);}
         if(items.isEmpty()){
             LinearLayout empty=stack();empty.setGravity(Gravity.CENTER);pad(empty,12,32,12,24);panel(empty);
             String msg=filter.equals("在线")?"暂无近期确认在线的账号":!query.trim().isEmpty()?"没有匹配的会话":filter.equals("群聊")?"还没有群聊":filter.equals("已标登录")?"尚未标记登录账号":"还没有对应的账号";
@@ -298,7 +337,7 @@ public final class Main extends Screen {
     private void memberCard(Member m){
         AccountTile card=new AccountTile(this,m,autoCards(),pipes.containsKey(m.id),networkDown,
             ()->open(m,null),()->identity(m),()->memberMenu(m),()->cardDetails(m));
-        cards.add(card);results.addView(card.root,lp(M,W));
+        card.pin.setOnClickListener(v->{m.pinned=!m.pinned;db.save();render();});cards.add(card);results.addView(card.root,lp(M,W));
     }
     private void identity(Member m){
         LinearLayout f=formBox();
@@ -447,16 +486,17 @@ public final class Main extends Screen {
         return grid;
     }
     private void groupCard(Group g){
-        LinearLayout tile=row();tile.setBackground(touch(0xfffbfffe,18,0xffacdcd1));pad(tile,12,14,8,14);tile.setFocusable(true);
+        LinearLayout tile=row();tile.setBackground(touch(0xdaffffff,17,0xd0ffffff));pad(tile,12,12,10,12);tile.setFocusable(true);
         tile.setOnClickListener(v->openGroup(g));tile.setOnLongClickListener(v->{groupMenu(g);return true;});
-        tile.addView(collage(g),lp(48,48));sep(tile,11);
-        LinearLayout x=stack(),a=row();a.addView(line(g.name,17,NIGHT,true),flex());sep(a,4);
-        a.addView(pill((g.pinned?"置顶 · ":"")+"群 "+g.roles.size(),ACCENT,MINT));x.addView(a,lp(M,W));gap(x,6);
-        x.addView(line(groupPreview(g),13,MUTED,false),lp(M,W));gap(x,5);
-        int todo=0;for(Job j:db.jobs)if(j.group.equals(g.id)&&!j.done)todo++;
-        x.addView(line(stamp.format(new Date(g.updated))+(todo==0?"":"     "+todo+" 份待办"),12,BLUE,false),lp(M,W));
-        tile.addView(x,flex());TextView menu=link("⋮",v->groupMenu(g));menu.setTextSize(21);pad(menu,0,0,0,0);menu.setContentDescription("管理群 "+g.name);
-        tile.addView(menu,lp(36,46));results.addView(tile,lp(M,W));
+        tile.addView(collage(g),lp(44,44));sep(tile,10);
+        LinearLayout x=stack(),a=row();a.addView(line(g.name,16,Grants.INK,true),flex());sep(a,4);
+        a.addView(pill("群("+g.roles.size()+")",ACCENT,MINT));sep(a,6);
+        a.addView(line(new SimpleDateFormat("HH:mm",Locale.CHINA).format(new Date(g.updated)),12,MUTED,false));
+        x.addView(a,lp(M,W));gap(x,3);LinearLayout lower=row();
+        lower.addView(line(groupPreview(g),13,MUTED,false),flex());
+        TextView pin=Grants.action(this,g.pinned?"已置顶":"置顶",g.pinned?BLUE:MUTED,0,()->{g.pinned=!g.pinned;db.save();render();});pin.setTextSize(11);
+        lower.addView(pin,lp(W,27));x.addView(lower,lp(M,W));
+        tile.addView(x,flex());results.addView(tile,lp(M,W));
     }
     private void join(Member m){
         ArrayList<String> options=new ArrayList<>();options.add("创建新群聊");
@@ -493,7 +533,7 @@ public final class Main extends Screen {
     }
     private void groupMenu(Group g){
         new AlertDialog.Builder(this).setTitle(g.name).setItems(new String[]{"管理成员与分工",g.pinned?"取消置顶":"置顶群聊","配置成员 API","解散本机群聊"},(d,i)->{
-            if(i==0)editGroup(g);else if(i==1){g.pinned=!g.pinned;db.save();if(tab==0)render();else pop(g.pinned?"已置顶":"已取消置顶");}
+            if(i==0)editGroup(g);else if(i==1){g.pinned=!g.pinned;db.save();if(tab==0||tab==4)render();else pop(g.pinned?"已置顶":"已取消置顶");}
             else if(i==2)pickApi(g);else new AlertDialog.Builder(this).setTitle("解散「"+g.name+"」？").setMessage("删除群和群草稿，成员账号不变。已生成的任务和回复仍保留在任务板。")
              .setNegativeButton("取消",null).setPositiveButton("解散",(dd,k)->{db.deleteGroup(g);home();}).show();
         }).show();
@@ -564,14 +604,14 @@ public final class Main extends Screen {
         EditText secret=field26(f,"粘贴 API Key","",600);secret.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);secret.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
         AlertDialog dlg=new AlertDialog.Builder(this).setTitle(m.display()+" · "+where).setView(f)
             .setPositiveButton("仅本次使用",null).setNegativeButton("取消",null)
-            .setNeutralButton("清除配置",(d,w)->{pipes.remove(m.id);if(tab==0)render();if(tab==3&&db.group(room)!=null)show(3);}).create();
+            .setNeutralButton("清除配置",(d,w)->{pipes.remove(m.id);if(tab==0||tab==4)render();if(tab==3&&db.group(room)!=null)show(3);}).create();
         dlg.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         dlg.setOnShowListener(u->dlg.getButton(-1).setOnClickListener(v->{
             try{
                 Direct api=new Direct(m.site,model.getText().toString(),secret.getText().toString());
                 if(!authorized)return;
                 pipes.put(m.id,api);secret.setText("");dlg.dismiss();pop("已暂存，尚未调用");
-                if(tab==0)render();if(tab==3&&db.group(room)!=null)show(3);
+                if(tab==0||tab==4)render();if(tab==3&&db.group(room)!=null)show(3);
             }catch(IllegalArgumentException bad){secret.setError("请核对模型 ID 和密钥");}
         }));dlg.show();
     }
@@ -626,7 +666,7 @@ public final class Main extends Screen {
                     j.waiting=false;j.error=response.error;j.reply=response.text;j.done=!response.text.isEmpty();
                     j.replied=System.currentTimeMillis();g.updated=j.replied;db.save();
                     if(!authorized)return;
-                    if(tab==3&&room.equals(g.id))feed(g,false);else if(tab==0)render();else if(tab==2)show(2);
+                    if(tab==3&&room.equals(g.id))feed(g,false);else if(tab==0||tab==4)render();else if(tab==2)show(2);
                 });
             });
         }
@@ -724,7 +764,7 @@ public final class Main extends Screen {
             startActivityForResult(dest,440);
             boolean first=m.opened==0;
             m.opened=System.currentTimeMillis();db.save();
-            if(tab==0)render();
+            if(tab==0||tab==4)render();
         } catch(RuntimeException e){opening=false;pop("该账号暂时无法打开，请重试");}
     }
     @Override protected void onDestroy(){
@@ -759,6 +799,10 @@ public final class Main extends Screen {
                         }
                         a.restoreBadge(badge);
                     }
+                    if(data.hasExtra("pickedPhoto")){
+                        String photo=data.getStringExtra("pickedPhoto");
+                        if(photo!=null&&Badge.decode(photo)!=null){a.photo=photo;a.hideIdentity=false;}
+                    }
                     if(data.hasExtra("typedName")){
                         String chosen=data.getStringExtra("typedName");
                         if(chosen!=null&&chosen.length()<=24){a.alias=chosen;a.hideIdentity=false;}
@@ -769,7 +813,7 @@ public final class Main extends Screen {
                     db.save();
                 }
             }
-            if(tab==0)render();
+            if(tab==0||tab==4)render();
         }
     }
     private void addSite(){
@@ -922,9 +966,9 @@ public final class Main extends Screen {
     }
 
     private void help(){
-        info("使用说明  ·  3.2","1　独立登录\n首页卡片是账号位置。首次点开时，在官网核对域名、登录。点左侧头像可以改名字和照片，在网页顶部点名字也能直接改名。开启卡片同步后只检查当前打开的官网。绿点表示两分钟内确认过登录，灰点表示待确认，橙点提示需要登录或网络异常。点额度查时间和手动记录。长按可更改备注，最多添加 32 个位置。网站可能要求重新验证。\n\n"+
+        info("使用说明  ·  3.3","1　独立登录\n首页卡片是账号位置。首次点开时，在官网核对域名、登录。点左侧头像可以改名字和照片，在网页顶部点名字也能直接改名。点「选取」可从当前网页手选头像或账号。开启卡片同步后只检查当前打开的官网。绿点表示两分钟内确认过登录，灰点表示待确认，橙点提示需要登录或网络异常。点额度查时间和手动记录。长按可更改备注，最多添加 32 个位置。网站可能要求重新验证。\n\n"+
             "2　轻量切换\n只加载当前网页，切换前请先保存网页里未发送的文字。VPN 分应用时请检查是否包含 AI 工作台。本应用不提供网络代理。\n\n"+
-            "3　分配任务\n在「分工」写指令、选择成员，可单独设置职责。到「任务」点「复制并打开」，长按网页输入框粘贴并自己发送。群聊网页模式需逐个确认发送和回贴回复。API 模式仅向已配置的成员发送本次任务和对应分工，按平台计费。\n\n"+
+            "3　分配任务\n点首页右上角喇叭或「我 → 分配任务」写指令、选择成员，可单独设置职责。到「任务」点「复制并打开」，长按网页输入框粘贴并自己发送。群聊网页模式需逐个确认发送和回贴回复。API 模式仅向已配置的成员发送本次任务和对应分工，按平台计费。\n\n"+
             "4　登录受限\n部分第三方登录不支持内置网页。可使用网站提供的邮箱登录，或从网页菜单打开外部浏览器。外部登录不与卡片共享。\n\n"+
             "5　隐私与费用\n工作台不读取 AI 网页密码，授权时只向验证服务提交密钥、激活密码和设备标识摘要。API 可选，密钥只暂存在内存。账号备注、网页数据、任务及草稿存在本机。复制时指令进入系统剪贴板。请勿在备注、指令中填写密码或验证码。平台费用和额度按各自规则执行。");
     }

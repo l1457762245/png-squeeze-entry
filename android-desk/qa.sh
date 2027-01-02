@@ -6,8 +6,8 @@ python3 - <<'CHECK'
 import urllib.request as u, urllib.error as e, json
 host='https://aidesk-pass-9825.leapingeagle4.chatgpt.site'
 with u.urlopen(host+'/health',timeout=20) as f:
-    assert json.load(f)['ready'] is True
-for route,want in [('activate',400),('list',401)]:
+    data=json.load(f); assert data['ready'] is True and data['version']=='3.3'
+for route,want in [('activate',400),('list',401),('archive',401)]:
     try: u.urlopen(u.Request(host+'/api/'+route,b'{}',{'Content-Type':'application/json'}),timeout=20)
     except e.HTTPError as failure:
         assert failure.code==want,(route,failure.code)
@@ -26,7 +26,7 @@ mkdir -p "$tmp/card"
 cp -r src res build.sh "$tmp/card/"
 cp tests/CardCheck.java "$tmp/card/src/cn/starboard/deskplus/"
 cat >"$tmp/card/AndroidManifest.xml" <<'MANIFEST'
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="cn.starboard.deskplus" android:versionCode="33" android:versionName="test">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="cn.starboard.deskplus" android:versionCode="34" android:versionName="test">
 <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="35"/>
 <application android:allowBackup="false" android:theme="@style/Desk" android:label="Offline card tests">
 <activity android:name="cn.starboard.deskplus.CardCheck" android:exported="true"/>
@@ -35,14 +35,14 @@ cat >"$tmp/card/AndroidManifest.xml" <<'MANIFEST'
 MANIFEST
 OUT="$tmp/qa-output" bash "$tmp/card/build.sh"
 "$bt/apksigner" sign --ks "$tmp/temp.p12" --ks-pass env:TEMP_PASS --out "$tmp/card.apk" "$tmp/qa-output/AiDesk-unsigned.apk"
-# Verify upgrading from the previous public 3.1 build signed with the same temporary certificate.
+# Verify upgrading from the previous public 3.2 build signed with the same temporary certificate.
 if test -n "${GITHUB_REPOSITORY:-}"; then
-    old=c7bdf44c62eac49f17792cd1401a34bc0b088ab5
+    old=f57aef89a2e53fd52d3b7c532cc60d349a659315
     mkdir -p "$tmp/v30"
     git fetch --quiet --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$old"
     git -C "$(git rev-parse --show-toplevel)" archive "$old" android-desk | tar -x -C "$tmp/v30"
     OUT="$tmp/old-release" bash "$tmp/v30/android-desk/build.sh"
-    grep -q "versionCode='31'" "$tmp/old-release/badging.txt"
+    grep -q "versionCode='32'" "$tmp/old-release/badging.txt"
     "$bt/apksigner" sign --ks "$tmp/temp.p12" --ks-pass env:TEMP_PASS --out "$tmp/previous.apk" "$tmp/old-release/AiDesk-unsigned.apk"
 fi
 unset TEMP_PASS
@@ -79,15 +79,15 @@ if test -f "$tmp/previous.apk"; then
   adb shell am start -W -n cn.starboard.aicards/cn.starboard.deskplus.Main
   sleep 2
   adb shell dumpsys package cn.starboard.aicards > "$tmp/v30info"
-  grep -q 'versionName=3.1' "$tmp/v30info"
+  grep -q 'versionName=3.2' "$tmp/v30info"
 fi
 adb install -r "$tmp/debug.apk"
 adb shell dumpsys package cn.starboard.aicards > "$tmp/v31info"
-grep -q 'versionName=3.2' "$tmp/v31info"
+grep -q 'versionName=3.3' "$tmp/v31info"
 if test -f "$tmp/previous.apk"; then
-  grep -q "name='cn.starboard.aicards' versionCode='32'" output/badging.txt
-  grep -q "application-label:'AI 工作台 3.2'" output/badging.txt
-  echo 'PASS Android 15 in-place upgrade 3.1 to 3.2 with matching test certificate' | tee output/upgrade.txt
+  grep -q "name='cn.starboard.aicards' versionCode='33'" output/badging.txt
+  grep -q "application-label:'AI 工作台 3.3'" output/badging.txt
+  echo 'PASS Android 15 in-place upgrade 3.2 to 3.3 with matching test certificate' | tee output/upgrade.txt
 fi
 adb shell am start -W -n cn.starboard.aicards/cn.starboard.deskplus.Main
 sleep 3
@@ -118,7 +118,7 @@ snap activation
 grep -q '激活工作台' "$tmp/ui.xml"
 grep -q '输入 20 位密钥' "$tmp/ui.xml"
 grep -q '输入对应密码' "$tmp/ui.xml"
-tap '版本 3.2'
+tap '版本 3.3'
 snap login
 grep -q '管理员登录' "$tmp/ui.xml"
 grep -q 'admin' "$tmp/ui.xml"
@@ -141,3 +141,4 @@ grep -q 'PASS sign-in without reload' output/ui-checks.txt
 grep -q 'PASS opted-in image' output/ui-checks.txt
 grep -q 'PASS partial view' output/ui-checks.txt
 grep -q 'PASS 7 slots' output/ui-checks.txt
+grep -q 'PASS compact admin' output/ui-checks.txt

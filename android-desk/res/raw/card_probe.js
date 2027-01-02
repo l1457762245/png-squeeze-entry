@@ -71,7 +71,7 @@
   // Read only small identity components. Never inspect cookies, form values or whole-page text.
   const inSettings=/^\/(?:[^/]+\/)?(?:settings|account|profile|usage)(?:\/|$)/i.test(location.pathname||'');
   const titleIsSettings=/^(?:settings|my account|account settings|profile settings|personal information|account|my profile|usage settings|设置|帳戶設定|設定|个人信息|个人资料|账户设置|账号设置|我的账户|我的账号|用量详情|使用情况)$/i;
-  const areas=visible('nav,header,aside,[role=banner],[role=navigation],[role=menu],[role=dialog],dialog,[data-testid*="settings" i],[data-testid*="account" i],[data-testid*="profile" i],[data-testid*="user-" i],[data-testid*="avatar" i],[aria-label="设置"],[aria-label="Settings" i],[aria-label="Account" i],[aria-label="个人资料"],[aria-label="我的账号"]',50);
+  const areas=visible('nav,header,aside,[role=banner],[role=navigation],[role=menu],[role=dialog],dialog,[data-testid*="settings" i],[data-testid*="account" i],[data-testid*="profile" i],[data-testid*="user-" i],[data-testid*="avatar" i],[aria-label="设置"],[aria-label="Settings" i],[aria-label="Account" i],[aria-label="个人资料"],[aria-label="我的账号"],[class~="account-menu" i],[class~="profile-card" i],[class~="profile-menu" i],[class~="settings-panel" i]',50);
   const personalAreas=new Set(),settings=new Set();
   for(const e of areas){
     if(e.querySelector('input[type=password]'))continue;
@@ -79,6 +79,8 @@
     const head=e.querySelector('h1,h2,h3,[role=heading]');
     const setting=titleIsSettings.test(caption(e))||/^(?:settings|profile-settings|account-settings)(?:-panel|-page|-dialog)?$/i.test(t)||
         (head&&titleIsSettings.test(words(head,48)));
+    if(e.matches('[class~="settings-panel" i]'))settings.add(e);
+    if(e.matches('[class~="account-menu" i],[class~="profile-menu" i],[class~="profile-card" i]'))personalAreas.add(e);
     if(setting)settings.add(e);
     if(setting||ptag.test(t)||profileRoots.has(e)||accountTerms.test(caption(e))||e.matches('[role=menu],header,[role=banner]'))personalAreas.add(e);
     if(ptag.test(t))profileRoots.add(e);
@@ -105,6 +107,28 @@
         /^(?:muse|settings|menu|profile|account|user|avatar|account center|聊天|菜单|头像|账号|用户|消息|个人资料|我的|首页|新对话|管理账号|设置|对话|切换账号|更多|帮助|主页|导航|发送|使用情况|订阅|免费|升级|用量|登录|退出)$/i.test(name))return;
     if(name.length<=32&&!/[<>=\/\\:%：\r\n]|\d{5}/.test(name)&&!name.slice(1).includes('@'))nicknames.add(name);
   }
+  // Explicit one-tap selection on the foreground page. Only the selected, visible
+  // identity field can return a short name or an already masked address.
+  if(options.pick){
+    if(site!==0||document.querySelector('input[type=password]')||navigator.onLine===false)return null;
+    const pick=options.pick, viewport=window.visualViewport;
+    if(!(pick.x>=0&&pick.y>=0&&pick.x<1&&pick.y<1))return null;
+    const el=document.elementFromPoint(pick.x*(viewport?viewport.width:innerWidth),pick.y*(viewport?viewport.height:innerHeight));
+    if(!shown(el)||el.closest('form,[role=search],a[href*="login"],[data-testid*="history" i], [role=tree]')||
+       el.querySelector('input,textarea,button,article,iframe,[contenteditable]')||el.childElementCount>2||
+       el.getBoundingClientRect().height>104)return null;
+    const text=words(el,90);
+    if(!text||/password|secret|token|verification|验证码|密码|密钥|口令|授权码|登录码/i.test(text))return null;
+    if(pick.field==='account'){
+      readMail(text);
+      return shortIds.size===1?{hint:Array.from(shortIds)[0]}:null;
+    }
+    if(pick.field==='name'&&text.length<=24&&/^[\p{L}\p{N} ·._-]+$/u.test(text)&&!/\d{5}/.test(text)){
+      nickname(text);
+      return nicknames.size===1?{name:Array.from(nicknames)[0]}:null;
+    }
+    return null;
+  }
   const identityFields=visible('[data-testid="account-email"],[data-testid="user-email"],[data-testid="profile-email"],[aria-label="Account email" i],[aria-label="账号邮箱"],[aria-label="账户邮箱"],[data-testid="account-menu"],[data-testid="profile-menu"],[role="menu"][aria-label="Account menu" i]',14);
   for(const el of identityFields){readMail(words(el,260));readMail(caption(el));}
   for(const el of visible('[data-testid="user-name"],[data-testid="user-display-name"],[data-testid="account-name"],[data-testid="profile-name"],[data-testid="profile-display-name"],[aria-label="Account name" i],[aria-label="用户名"],[aria-label="账号昵称"]',10)){
@@ -115,7 +139,7 @@
     if(area.querySelector('input[type=password]'))continue;
     readMail(caption(area));
     if(profileRoots.has(area))readMail(words(area,280));
-    const fields=visible('span,bdi,strong,[dir=auto],[role=menuitem],[role=button],button,h2,h3,h4,[aria-label*="@"]',75,area);
+    const fields=visible('div,p,small,span,bdi,strong,[dir=auto],[role=menuitem],[role=button],button,h2,h3,h4,[aria-label*="@"]',75,area);
     for(const field of fields){
       if(field.childElementCount>3||field.closest('[data-testid*="history" i], [role=tree]'))continue;
       const t=words(field,96);
@@ -128,6 +152,11 @@
       if(named)nickname(named[1]);
       if(accountTerms.test(t)||/^(?:退出登录|登出|sign out|log out)$/i.test(t))account=true;
     }
+  }
+  for(const area of personalAreas){
+    if(!area.matches('[class~="account-menu" i],[class~="profile-menu" i],[class~="profile-card" i],[data-testid="profile-menu"],[data-testid="account-menu"],[role=menu]'))continue;
+    const pics=visible('img,[role=img],[style*="background-image"],canvas,svg image',6,area);
+    if(pics.length===1&&shortIds.size===1&&!avatar)avatar=pics[0];
   }
   if(shortIds.size>1)return {state:'unknown'};
   if(shortIds.size===1){out.hint=Array.from(shortIds)[0];account=true;}
@@ -150,6 +179,11 @@
     const img=el.querySelector('img,svg image,[style*="background-image"],[role=img]');
     if(!avatar&&shown(img))avatar=img;
     if(shown(img)&&!el.querySelector('input')&&words(el,80).includes('@'))readMail(words(el,80));
+  }
+  for(const area of personalAreas){
+    if(!area.matches('[class~="account-menu" i],[class~="profile-menu" i],[class~="profile-card" i],[data-testid="profile-menu"],[data-testid="account-menu"],[role=menu]'))continue;
+    const pics=visible('img,[role=img],[style*="background-image"],canvas,svg image',6,area);
+    if(pics.length===1&&shortIds.size===1&&!avatar)avatar=pics[0];
   }
   if(shortIds.size>1)return {state:'unknown'};
   if(shortIds.size===1){out.hint=Array.from(shortIds)[0];account=true;}
@@ -263,9 +297,10 @@
     }
     if(names.size===1)out.name=Array.from(names)[0];
   }
-  const portraits=visible('img[data-testid="muse-avatar"],[data-testid="assistant-avatar"] img,img[data-testid="assistant-avatar"],[data-testid="muse-avatar"] img,img[alt="Muse avatar" i],img[alt="AI 头像"],img[alt="Muse 头像"]',4);
+  const portraits=visible('header [class~="muse-avatar"],header [class~="assistant-avatar"],nav [class~="muse-avatar"],header [aria-label="Muse avatar" i],img[data-testid="muse-avatar"],[data-testid="assistant-avatar"] img,img[data-testid="assistant-avatar"],[data-testid="muse-avatar"] img,img[alt="Muse avatar" i],img[alt="AI 头像"],img[alt="Muse 头像"]',4);
   if(portraits.length===1)avatar=portraits[0];
   if (!avatar) avatar=visible('img[data-testid="profile-avatar"],img[alt="Profile picture" i],img[alt="Your profile picture" i],img[alt="个人头像"]',3)[0];
+  if(avatar&&avatar.querySelector&&shown(avatar.querySelector("img")))avatar=avatar.querySelector("img");
   if (shown(avatar) && avatar.complete && avatar.naturalWidth && avatar.naturalHeight) {
     try {
       const c=document.createElement('canvas');c.width=c.height=96;

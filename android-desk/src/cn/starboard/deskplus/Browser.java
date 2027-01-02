@@ -20,7 +20,9 @@ public abstract class Browser extends Screen {
     private CardReader reader;
     private LiveProfile banner;
     private TextView domain,notice,webName;
-    private String typedName;
+    private String typedName,selectedPhoto,photoAccount;
+    private boolean selecting;
+    private TextView pickButton;
     private ProgressBar progress;
     private ValueCallback<Uri[]> pick;
     private boolean hasError,leaving;
@@ -93,8 +95,11 @@ public abstract class Browser extends Screen {
             TextView check=link("同步",v->{if(reader!=null)reader.check(true);});
             pad(check,8,0,8,0);top.addView(check);
         }
+        if(site==0&&req.getBooleanExtra("cardRead",false)){
+            pickButton=link("选取",v->{if(selecting)stopPick();else chooseField();});pad(pickButton,7,0,7,0);top.addView(pickButton);
+        }else{
         TextView refresh=link("刷新",v->{if(web!=null){if(hasError)home();else web.reload();}});
-        pad(refresh,7,0,7,0);top.addView(refresh);
+        pad(refresh,7,0,7,0);top.addView(refresh);}
         TextView more=link("⋮",v->menu());more.setTextSize(23);more.setContentDescription("网页选项");pad(more,0,0,0,0);
         top.addView(more,lp(40,46));root.addView(top,lp(M,W));
         progress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
@@ -106,11 +111,84 @@ public abstract class Browser extends Screen {
     }
     private Intent returned(){
         Intent i=reader==null?new Intent().putExtra("member",getIntent().getStringExtra("id")):reader.result();
-        if(typedName!=null)i.putExtra("typedName",typedName);
+        boolean signedOut=false;
+        if(i.hasExtra("card"))signedOut="out".equals(Badge.load(i.getStringExtra("card")).get("state"));
+        if(typedName!=null&&!signedOut)i.putExtra("typedName",typedName);
+        if(selectedPhoto!=null&&reader!=null&&!signedOut&&(photoAccount.isEmpty()||photoAccount.equals(reader.known())))i.putExtra("pickedPhoto",selectedPhoto);
         return i;
     }
     void saveSignals(){
         setResult(RESULT_OK,returned());
+    }
+    private void chooseField(){
+        if(reader==null||web==null||!Badge.allowed(site,web.getUrl())||hasError){pop("请先回到 Muse 官网的个人菜单");return;}
+        new AlertDialog.Builder(this).setTitle("从当前网页选取").setItems(new String[]{"点选头像","点选账号邮箱（自动打码）","点选 AI 名字","直接输入 AI 名字"},(d,i)->{
+            if(i==3)setLocalName();else startPick(i,42);
+        }).show();
+    }
+    private void stopPick(){
+        if(!selecting)return;
+        selecting=false;if(web!=null)web.setOnTouchListener(null);if(pickButton!=null)pickButton.setText("选取");
+    }
+    private void startPick(int which,int size){
+        if(web==null||!Badge.allowed(site,web.getUrl()))return;
+        final String here=web.getUrl();selecting=true;pickButton.setText("取消");
+        pop(which==0?"请点头像正中，只截取头像周围小块，预览后再保存":which==1?"请点个人菜单内的邮箱":"请点网页上的 AI 名字");
+        web.setOnTouchListener((target,event)->{
+            if(event.getActionMasked()==MotionEvent.ACTION_CANCEL){stopPick();return true;}
+            if(event.getActionMasked()!=MotionEvent.ACTION_UP)return true;
+            stopPick();if(web==null||!active||!here.equals(web.getUrl())||!web.hasWindowFocus())return true;
+            int x=Math.round(event.getX()),y=Math.round(event.getY()),w=web.getWidth(),h=web.getHeight();
+            if(x<0||y<0||x>=w||y>=h)return true;
+            if(which==0){crop(here,x,y,size);return true;}
+            reader.lookup(x/(float)w,y/(float)h,which==1,value->{
+                if(value.isEmpty()){pop("这里没有可选文字，请点官网菜单里的单独一行");return;}
+                new AlertDialog.Builder(this).setTitle(which==1?"把这个账号显示到首页？":"使用这个 AI 名字？")
+                    .setMessage(value+"\n\n仅保存在本机，不改变在线状态。").setNegativeButton("取消",null)
+                    .setPositiveButton("保存",(d,i)->{
+                        if(web==null||!here.equals(web.getUrl()))return;
+                        if(which==1){
+                            if(!reader.remember(value)){pop("请先登录并展开个人资料");return;}
+                        }else{typedName=value;webName.setText(value+" · "+getIntent().getStringExtra("slotName"));saveSignals();}
+                        pop("已保存，点切换查看账号卡片");
+                    }).show();
+            });
+            return true;
+        });
+    }
+    private void crop(String here,int x,int y,int size){
+        if(size<24||size>80||web==null||!Badge.allowed(site,here)||!here.equals(web.getUrl())||!web.hasWindowFocus())return;
+        android.graphics.Rect visible=new android.graphics.Rect();
+        int side=dp(size);
+        if(!web.getLocalVisibleRect(visible)||visible.width()<side*2||visible.height()<side*2){pop("请先关闭键盘，再选头像");return;}
+        int left=Math.max(visible.left,Math.min(visible.right-side,x-side/2));
+        int top=Math.max(visible.top,Math.min(visible.bottom-side,y-side/2));
+        android.graphics.Rect box=new android.graphics.Rect(left,top,left+side,top+side);
+        if(!visible.contains(box))return;
+        final int sx=web.getScrollX(),sy=web.getScrollY();int[] pos=new int[2];web.getLocationInWindow(pos);box.offset(pos[0],pos[1]);
+        android.graphics.Bitmap image=android.graphics.Bitmap.createBitmap(96,96,android.graphics.Bitmap.Config.ARGB_8888);
+        try{
+            PixelCopy.request(getWindow(),box,image,res->{
+                if(!active||isFinishing()||isDestroyed()||web==null||!here.equals(web.getUrl())||!web.hasWindowFocus()||web.getScrollX()!=sx||web.getScrollY()!=sy)return;
+                if(res!=PixelCopy.SUCCESS){pop("该页面无法取图，请换一个头像位置");return;}
+                LinearLayout content=stack();content.setGravity(Gravity.CENTER);pad(content,18,15,18,6);
+                ImageView photo=new ImageView(this);photo.setImageBitmap(image);content.addView(photo,lp(88,88));gap(content,9);
+                content.addView(label("请确认画面中只有头像。保存后优先显示这张照片。",13,MUTED,false));
+                LinearLayout options=row();
+                final AlertDialog dlg=new AlertDialog.Builder(this).setTitle("头像预览").setView(content)
+                  .setPositiveButton("保存到本机",(d,i)->{
+                      if(web==null||!here.equals(web.getUrl()))return;
+                      String result=Badge.encode(image);if(result.isEmpty()){pop("取图失败，请重新选择");return;}
+                      selectedPhoto=result;photoAccount=reader.known();saveSignals();pop("已保存，点切换查看");
+                  }).setNeutralButton("重新点选",(d,i)->startPick(0,size)).setNegativeButton("取消",null).create();
+                for(int n:new int[]{28,42,60,78}){
+                    options.addView(Grants.action(this,n==28?"小":n==42?"中":n==60?"大":"更大",Grants.BLUE,n==size?Grants.PALE:0,()->{
+                        dlg.dismiss();web.postDelayed(()->crop(here,x,y,n),220);
+                    }),flex());
+                }
+                gap(content,8);content.addView(options,lp(M,W));dlg.show();
+            },new Handler(Looper.getMainLooper()));
+        }catch(RuntimeException ex){pop("暂时无法取图，请重试");}
     }
     private void setLocalName(){
         EditText input=input("这位 AI 叫什么",1,1);
@@ -132,12 +210,12 @@ public abstract class Browser extends Screen {
     }
     private void menu(){
         boolean confirmed=getIntent().getBooleanExtra("confirmed",false);
-        String[] choices={"返回平台首页","查看当前域名","外部打开官网","登录遇到问题",confirmed?"取消登录标记并返回":"我已登录，标记并返回","设置当前 AI 名字"};
+        String[] choices={"返回平台首页","查看当前域名","外部打开官网","登录遇到问题",confirmed?"取消登录标记并返回":"我已登录，标记并返回","设置当前 AI 名字","刷新网页"};
         new AlertDialog.Builder(this).setTitle(Sites.NAMES[site]).setItems(choices,(d,i)->{
             if(i==0)home();
             else if(i==1)info("当前页面域名",domain.getText().toString());
             else if(i==2)external();
-            else if(i==5)setLocalName();
+            else if(i==5)setLocalName();else if(i==6&&web!=null)web.reload();
             else if(i==4){
                 Intent response=returned();
                 setResult(RESULT_OK,response.putExtra("confirmed",!confirmed).putExtra("member",getIntent().getStringExtra("id")));closePage();
@@ -178,7 +256,7 @@ public abstract class Browser extends Screen {
                 reject(target);return true;
             }
             @Override public void onPageStarted(WebView view,String url,android.graphics.Bitmap icon){
-                if(reader!=null)reader.loading();
+                stopPick();if(reader!=null)reader.loading();
                 if(!Sites.allowed(site,url)){
                     view.stopLoading();domain.setText("已停止跳转");reject(url);return;
                 }
@@ -252,9 +330,9 @@ public abstract class Browser extends Screen {
         if(reader==null){closePage();return;}
         reader.beforeExit(this::closePage);
     }
-    @Override public void onBackPressed(){if(web!=null&&web.canGoBack())web.goBack();else returnToList();}
+    @Override public void onBackPressed(){if(selecting){stopPick();return;}if(web!=null&&web.canGoBack())web.goBack();else returnToList();}
     @Override protected void onPause(){
-        active=false;checking=false;generation++;authorizationTimer.removeCallbacks(poll);
+        stopPick();active=false;checking=false;generation++;authorizationTimer.removeCallbacks(poll);
         if(reader!=null)reader.pause();
         if(web!=null){web.onPause();CookieManager.getInstance().flush();}
         super.onPause();

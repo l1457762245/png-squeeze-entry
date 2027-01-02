@@ -67,6 +67,33 @@ final class CardReader {
         return new Intent().putExtra("member",activity.getIntent().getStringExtra("id"))
                 .putExtra("card",badge.values.toString()).putExtra("signedOut",signedOut);
     }
+    String known(){return badge.account();}
+    boolean remember(String hint){
+        if(!resumed||!ready||site!=0||!Badge.allowed(site,web.getUrl())||"out".equals(badge.get("state")))return false;
+        try{
+            badge.apply(0,new JSONObject().put("state","unknown").put("hint",hint),System.currentTimeMillis());
+            if(!hint.equals(badge.account()))return false;
+            send();return true;
+        }catch(Exception bad){return false;}
+    }
+    void lookup(float x,float y,boolean mail,java.util.function.Consumer<String> done){
+        if(!ready||site!=0||!resumed||!Badge.allowed(site,web.getUrl())){done.accept("");return;}
+        final String here=web.getUrl();int sx=web.getScrollX(),sy=web.getScrollY();
+        String option=mail?"account":"name";
+        String js=script+"(0,{pick:{x:"+x+",y:"+y+",field:'"+option+"'}})";
+        web.evaluateJavascript(js,raw->{
+            if(!resumed||!ready||!here.equals(web.getUrl())||sx!=web.getScrollX()||sy!=web.getScrollY()||activity.isFinishing())return;
+            String value="";
+            try{
+                if(raw!=null&&raw.length()<256){
+                    JSONObject row=new JSONObject(raw);Badge temp=new Badge();
+                    temp.apply(0,row.put("state","unknown"),System.currentTimeMillis());
+                    value=mail?temp.get("hint"):temp.get("name");
+                }
+            }catch(Exception ignored){}
+            done.accept(value);
+        });
+    }
     private void send(){
         if(strip!=null)strip.update(badge,"",actual);
         changed.run();

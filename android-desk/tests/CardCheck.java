@@ -163,11 +163,12 @@ public final class CardCheck extends Screen {
         want("abc***02@example.test".equals(check.hint())&&check.hideIdentity&&check.value("video").isEmpty()&&check.photoData().isEmpty()&&!check.heading().equals("A"),"account switch");
         root.removeAllViews();web.destroy();
         ScrollView list=new ScrollView(this);LinearLayout grid=stack();pad(grid,12,10,12,10);list.addView(grid);root.addView(list,stretch());
-        grid.addView(label("PASS 7 slots / 3.2",14,INK,true));gap(grid,6);
+        grid.addView(label("PASS 7 slots / 3.3",14,INK,true));gap(grid,6);
         for(int i=1;i<=7;i++)for(Member m:db.members)if(m.site==0&&m.number==i){
             AccountTile card=new AccountTile(this,m,true,false,false,()->{},()->{},()->{},()->{});
             grid.addView(card.root,lp(M,W));gap(grid,8);
         }
+        checkAdmin();
         grid.post(()->{
             try{
                 int[] texts={0};
@@ -175,6 +176,23 @@ public final class CardCheck extends Screen {
                 android.util.Log.i("CardCheck","PASS 7 slots migration, duplicate names, display, logout, recency, origin, network, overrides, WebView and avatar");
             }catch(Throwable x){fail(x);}
         });
+    }
+    private void checkAdmin()throws Exception{
+        String fake=UUID.randomUUID().toString().replace("-","").substring(0,20).toUpperCase(Locale.ROOT);
+        String secret=UUID.randomUUID().toString().replace("-","").substring(0,10).toUpperCase(Locale.ROOT);
+        for(String state:new String[]{"未激活","已激活","已撤销","已过期"})for(boolean visible:new boolean[]{true,false}){
+            JSONObject row=new JSONObject().put("code",fake).put("password",secret).put("archived",true).put("status",state).put("cap",50).put("used",12);
+            LinearLayout tile=Grants.tile(this,row,visible,()->{},()->{},()->{});
+            int width=dp(296);
+            tile.measure(View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED));
+            tile.layout(0,0,width,tile.getMeasuredHeight());
+            TextView code=(TextView)tile.getChildAt(1),pass=(TextView)tile.getChildAt(2);
+            want(code.getText().toString().endsWith(fake)&&code.getLayout()!=null&&code.getLayout().getEllipsisCount(0)==0,"license text");
+            want(pass.getText().toString().contains(secret)==visible&&pass.getLayout()!=null&&pass.getLayout().getEllipsisCount(0)==0,"secret visibility");
+            want(tile.getMeasuredHeight()<dp(175),"record height");
+            want(((TextView)((ViewGroup)tile.getChildAt(0)).getChildAt(0)).getText().toString().equals(state),"state");
+        }
+        android.util.Log.i("CardCheck","PASS compact admin records at 320dp screen width, four states, full pair, hide and height");
     }
     private void checkVisible(View v,int[] seen){
         if(v instanceof TextView){

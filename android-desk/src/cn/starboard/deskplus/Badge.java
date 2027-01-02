@@ -66,7 +66,7 @@ final class Badge {
         if("error".equals(s)){state("error",now);return "网络未连接";}
         boolean online="in".equals(s);
         if(!online&&!"unknown".equals(s))return "未确认登录";
-        boolean partial=signal.has("name")||signal.has("avatar")||signal.has("user")||signal.has("used")||
+        boolean partial=signal.has("hint")||signal.has("name")||signal.has("avatar")||signal.has("user")||signal.has("used")||
                 signal.has("extra")||signal.has("reset")||signal.has("video")||signal.has("box");
         if(!online&&!partial){
             if(!recent(now)&&!"out".equals(get("state")))state("unknown",now);

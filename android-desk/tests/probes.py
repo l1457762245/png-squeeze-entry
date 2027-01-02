@@ -73,4 +73,16 @@ with sync_playwright() as pw:
  page.evaluate("""() => {document.querySelector('header').innerHTML='<button>登录</button>'}""")
  assert page.evaluate(src.strip()+'(0)')=={'state':'out'}
  print('PASS SPA signed out')
+ check('compact account popover','<div class="profile-card"><div>orbit89@example.test</div></div>',dict(yes,hint='orb***89@example.test'))
+ check('menu hidden by form','<div class="profile-menu"><input type=password><div>orbit89@example.test</div></div>',u)
+ check('ignore profile in conversation','<article><div class="profile-menu"><div>person@example.test</div></div></article>',u)
+ html='<header><span id="mail">orbit89@example.test</span><b id="name">松果</b></header><article><b id="chat">不读取</b></article><form><input id="input"></form>'
+ page.goto('https://muse.ai/')
+ def pick(ident,key):
+    rect=page.locator('#'+ident).bounding_box()
+    return page.evaluate(src.strip()+'(0,'+json.dumps({'pick':{'x':(rect['x']+rect['width']/2)/390,'y':(rect['y']+rect['height']/2)/790,'field':key}})+')')
+ assert pick('mail','account')=={'hint':'orb***89@example.test'}
+ assert pick('name','name')=={'name':'松果'}
+ assert pick('chat','name')==None and pick('input','name')==None
+ print('PASS manual selection, email masking, nickname, chat and form exclusion')
  browser.close()

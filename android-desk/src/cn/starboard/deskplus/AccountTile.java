@@ -19,7 +19,7 @@ final class AccountTile {
     private final SimpleDateFormat dated=new SimpleDateFormat("M/d HH:mm",Locale.CHINA);
     private final TextView state,checked;
     private final View dot;
-    private final LinearLayout status;
+    final TextView pin;
     final LinearLayout root;
     private final boolean enabled;
     private final String sub;
@@ -40,64 +40,61 @@ final class AccountTile {
     }
     AccountTile(Screen screen,Member m,boolean on,boolean api,boolean offline,Runnable open,Runnable edit,Runnable more,Runnable details){
         a=screen;person=m;enabled=on;
-        root=a.stack();root.setBackground(a.touch(0xfaffffff,19,0x99ffffff));a.pad(root,13,12,10,12);root.setFocusable(true);
+        root=a.row();root.setBackground(a.touch(0xe1ffffff,17,0xd9ffffff));a.pad(root,11,10,10,10);root.setFocusable(true);
         root.setOnClickListener(v->open.run());root.setOnLongClickListener(v->{more.run();return true;});
-        LinearLayout top=a.row();
-        View icon=portrait(a,m,22);icon.setOnClickListener(v->edit.run());icon.setContentDescription("设置 "+m.tag()+" 的名字和头像");icon.setFocusable(true);
-        top.addView(icon,a.lp(48,48));a.sep(top,10);
-        LinearLayout center=a.stack(),title=a.row();
-        TextView name=a.line(m.heading(),18,INK,true);name.setEllipsize(TextUtils.TruncateAt.END);title.addView(name,a.flex());
-        if(m.pinned){a.sep(title,3);title.addView(tag("置顶",BLUE,0xffedf3ff));}
-        status=a.row();dot=new View(a);status.addView(dot,a.lp(8,8));a.sep(status,4);state=a.line("",12,GRAY,true);status.addView(state);
-        a.pad(status,8,4,8,4);a.sep(title,5);title.addView(status);status.setOnClickListener(v->details.run());
-        center.addView(title,a.lp(Screen.M,Screen.W));a.gap(center,5);
-        LinearLayout line=a.row();
-        String titleText=m.title;
-        if(titleText.equals(m.heading())||titleText.equals(m.tag())||m.generic())
-            titleText=m.heading().equals(m.tag())?(m.site==0&&on?"等待官网显示账号":"点头像设置名字"):"";
-        if(!m.hint().isEmpty())titleText=m.hint();
-        else if(m.site==0&&on&&"out".equals(m.badge.get("state")))titleText="点此进入 Muse 登录";
-        else if(m.hideIdentity)titleText="账号变化 · 点头像确认";
-        if(!m.heading().equals(m.tag())){
-            line.addView(tag(m.tag(),Sites.COLORS[m.site],Sites.TINTS[m.site]));a.sep(line,6);
-        }
-        TextView account=a.line(titleText,13,GRAY,false);account.setEllipsize(TextUtils.TruncateAt.MIDDLE);
-        if(!titleText.isEmpty())line.addView(account,a.flex());else a.spacer(line);
-        if(api)line.addView(tag("API",0xff59419f,0xffeeebff));
-        center.addView(line,a.lp(Screen.M,Screen.W));top.addView(center,a.flex());
-        TextView options=a.link("⋮",v->more.run());options.setContentDescription("管理 "+m.tag());options.setTextSize(21);options.setTextColor(GRAY);a.pad(options,0,0,0,0);
-        top.addView(options,a.lp(31,45));root.addView(top,a.lp(Screen.M,Screen.W));
-        if(!m.role.isEmpty()){a.gap(root,5);root.addView(a.line(m.role.replace('\n',' '),13,GRAY,false),a.lp(Screen.M,Screen.W));}
+        FrameLayout photo=new FrameLayout(a);
+        View icon=portrait(a,m,19);photo.addView(icon,new FrameLayout.LayoutParams(a.dp(43),a.dp(43),Gravity.CENTER));
+        photo.setOnClickListener(v->edit.run());photo.setContentDescription("设置 "+m.tag()+" 的名字和头像");photo.setFocusable(true);
+        TextView glyph=a.line(Sites.GLYPHS[m.site],10,Sites.COLORS[m.site],true);glyph.setGravity(Gravity.CENTER);glyph.setBackground(a.shape(0xffffffff,5,0xffe0e8f1));
+        photo.addView(glyph,new FrameLayout.LayoutParams(a.dp(17),a.dp(17),Gravity.RIGHT|Gravity.BOTTOM));
+        dot=new View(a);photo.addView(dot,new FrameLayout.LayoutParams(a.dp(13),a.dp(13),Gravity.TOP|Gravity.RIGHT));
+        root.addView(photo,a.lp(49,50));a.sep(root,8);
+        LinearLayout center=a.stack(),title=a.row(),second=a.row();
+        String titleText=m.heading(),hint=m.hint();
+        if(m.hideIdentity&&hint.isEmpty())hint="账号变化 · 请确认";
+        if(!m.hideIdentity&&hint.isEmpty()&&!m.generic()&&!m.title.equals(m.heading()))hint=m.title;
+        if(titleText.equals(m.tag())&&!hint.isEmpty()&&!m.hideIdentity){titleText=hint;hint="";}
+        if(hint.isEmpty())hint=m.role.isEmpty()?(m.opened==0?"点击登录会话":"点击打开会话"):m.role;
+        TextView name=a.line(titleText,16,0xff161a2b,true);name.setEllipsize(TextUtils.TruncateAt.MIDDLE);title.addView(name,a.flex());a.sep(title,4);
+        TextView service=tag(m.tag(),Sites.COLORS[m.site],Sites.TINTS[m.site]);a.pad(service,5,2,5,2);service.setTextSize(10.5f);
+        service.setOnClickListener(v->more.run());service.setContentDescription("管理 "+m.tag()+(api?" · API 可用":" · 网页"));
+        title.addView(service);if(api){a.sep(title,3);title.addView(tag("API",BLUE,0xffebf0ff));}
+        center.addView(title,a.lp(Screen.M,Screen.W));a.gap(center,3);
+        state=a.line("",11,GRAY,true);state.setOnClickListener(v->details.run());second.addView(state);a.sep(second,6);
+        TextView account=a.line(hint,12,GRAY,false);account.setEllipsize(TextUtils.TruncateAt.MIDDLE);second.addView(account,a.flex());
+        pin=a.line(m.pinned?"已置顶":"置顶",11,m.pinned?BLUE:GRAY,false);pin.setGravity(Gravity.CENTER_VERTICAL|Gravity.END);
+        a.pad(pin,6,0,1,0);pin.setMinWidth(a.dp(35));pin.setOnClickListener(v->more.run());pin.setContentDescription(m.pinned?"取消置顶":"置顶");
+        second.addView(pin,a.lp(Screen.W,22));center.addView(second,a.lp(Screen.M,Screen.W));
         sub=m.signedIn?"已手标":"";
         checked=a.line("",11,GRAY,false);
-        LinearLayout metrics=a.stack();a.pad(metrics,0,8,3,0);
+        LinearLayout metrics=a.stack();
         if(m.site==0||m.percent()>=0||!m.value("extra").isEmpty()||!m.value("reset").isEmpty()){
-            LinearLayout r=a.row();
-            double p=m.percent();String pct=p<0?"—":m.value("used")+"%";
+            LinearLayout r=a.row();double p=m.percent();String pct=p<0?"—":m.value("used")+"%";
             if(p>=0){
                 FrameLayout track=new FrameLayout(a);track.setBackground(a.shape(0xffe6ebf5,4,0));View fill=new View(a);
-                fill.setBackground(a.shape(p>=90?0xffe27c45:0xff0db679,4,0));
-                track.addView(fill,new FrameLayout.LayoutParams(Math.round(a.dp(43)*(float)p/100),Screen.M));
-                r.addView(track,a.lp(43,5));a.sep(r,6);
+                fill.setBackground(a.shape(p>=90?0xffd47639:0xff08b96f,4,0));
+                track.addView(fill,new FrameLayout.LayoutParams(Math.round(a.dp(29)*(float)p/100),Screen.M));
+                r.addView(track,a.lp(29,4));a.sep(r,5);
             }
-            r.addView(a.line((m.manual("used")?"手记 ":m.site==0?"本周已用 ":"已用 ")+pct,13,p<0?GRAY:INK,true),a.flex());
+            String used=m.manual("used")?"手记 ":m.site==0?"本周已用 ":"已用 ";
+            TextView percent=a.line(used+pct,11,GRAY,false);r.addView(percent);a.sep(r,5);
             if(m.site==0){
-                TextView vid=tag((m.manual("video")?"手记 · ":"")+"视频 "+(m.value("video").isEmpty()?"—":"余 "+m.value("video")+" 次"),0xff5044ae,0xffefedff);
-                vid.setTextSize(12);r.addView(vid);
+                r.addView(new DeskIcon(a,9,0xff5956ad),a.lp(14,14));a.sep(r,2);
+                TextView vid=a.line((m.manual("video")?"手记 ":"")+"视频 "+(m.value("video").isEmpty()?"—":"余 "+m.value("video")+" 次"),11,0xff5044ae,true);
+                r.addView(vid);
             }
-            metrics.addView(r,a.lp(Screen.M,Screen.W));a.gap(metrics,5);
-            LinearLayout b=a.row();String extra=m.value("extra"),reset=m.value("reset");
-            if(m.site==0){
-                if(extra.isEmpty())extra="额外词元 —";
-                else if(!m.manual("extra"))extra="额外 "+extra+" 词元";
+            a.spacer(r);metrics.addView(r,a.lp(Screen.M,Screen.W));
+            String extra=m.value("extra"),reset=m.value("reset");
+            if(!extra.isEmpty()||!reset.isEmpty()){
+                LinearLayout b=a.row();String tokens=extra.isEmpty()?"":m.manual("extra")?"手记 "+extra:"额外 "+extra+" 词元";
+                b.addView(a.line(tokens,11,BLUE,false),a.flex());a.sep(b,4);
+                TextView day=a.line((m.manual("reset")?"手记 ":"")+(reset.isEmpty()?"":reset+" 重置"),11,GRAY,false);
+                day.setMaxWidth(a.dp(130));b.addView(day);a.gap(metrics,3);metrics.addView(b,a.lp(Screen.M,Screen.W));
             }
-            b.addView(a.line((m.manual("extra")?"手记 ":"")+extra,12,extra.isEmpty()||m.value("extra").isEmpty()?GRAY:BLUE,false),a.flex());
-            a.sep(b,6);
-            TextView day=a.line((m.manual("reset")?"手记 ":"")+(reset.isEmpty()?"重置 —":reset+" 重置"),12,GRAY,false);
-            day.setMaxWidth(a.dp(150));b.addView(day);metrics.addView(b,a.lp(Screen.M,Screen.W));a.gap(metrics,6);
+            a.gap(center,3);
         }
-        metrics.addView(checked,a.lp(Screen.M,Screen.W));metrics.setOnClickListener(v->details.run());
-        root.addView(metrics,a.lp(Screen.M,Screen.W));
+        if(m.site!=0||(!m.badge.hasUsage()&&m.percent()<0&&m.value("video").isEmpty()))metrics.addView(checked,a.lp(Screen.M,Screen.W));
+        metrics.setOnClickListener(v->details.run());center.addView(metrics,a.lp(Screen.M,Screen.W));root.addView(center,a.flex());
         refresh(System.currentTimeMillis(),offline);
     }
     private String when(long now,long t){
@@ -112,9 +109,9 @@ final class AccountTile {
         boolean good="在线".equals(label);
         boolean bad="需登录".equals(label)||"连接失败".equals(label)||offline;
         int color=good?0xff007d51:bad?0xffad4b18:GRAY;
-        dot.setBackground(a.shape(good?0xff0cb574:bad?0xffe17532:0xff96a3b8,9,0));
+        dot.setBackground(a.shape(good?0xff0cb574:bad?0xffe17532:0xff96a3b8,9,Screen.WHITE));
         state.setText(label);state.setTextColor(color);
-        status.setBackground(a.shape(good?0xffdef8ed:bad?0xffffede0:0xffeff3f9,12,0));
+        dot.setContentDescription(label);
         String note=enabled?(b.at("state")==0?"未检查":("登录检查 "+when(now,b.at("state")))):"同步未开启";
         if(!sub.isEmpty()&&!good)note+=" · "+sub;
         long min=Long.MAX_VALUE,max=0;
@@ -123,6 +120,8 @@ final class AccountTile {
         }
         if(max!=0)note+="   "+(min==max?"额度 ":"最早记录 ")+when(now,min);
         else if(person.site==0)note+=enabled?"   打开设置查看用量":"   点此开启同步";
-        checked.setText(note);
+        state.setContentDescription(label+" · "+note);
+        checked.setText(person.site==0?(enabled?"点用量查看同步方法":"点这里开启同步"):note);
+        if(person.site==0&&person.opened==0)checked.setVisibility(View.GONE);
     }
 }
