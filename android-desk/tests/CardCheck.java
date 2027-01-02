@@ -186,7 +186,15 @@ public final class CardCheck extends Screen {
             int width=dp(296);
             tile.measure(View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED));
             tile.layout(0,0,width,tile.getMeasuredHeight());
-            TextView code=(TextView)tile.getChildAt(1),pass=(TextView)tile.getChildAt(2);
+            TextView code=null,pass=null;
+            for(int i=0;i<tile.getChildCount();i++){
+                View v=tile.getChildAt(i);
+                if(!(v instanceof TextView))continue;
+                String label=((TextView)v).getText().toString();
+                if(label.startsWith("密钥 "))code=(TextView)v;
+                if(label.startsWith("密码 "))pass=(TextView)v;
+            }
+            want(code!=null&&pass!=null,"both labels");
             want(code.getText().toString().endsWith(fake)&&code.getLayout()!=null&&code.getLayout().getEllipsisCount(0)==0,"license text");
             want(pass.getText().toString().contains(secret)==visible&&pass.getLayout()!=null&&pass.getLayout().getEllipsisCount(0)==0,"secret visibility");
             want(tile.getMeasuredHeight()<dp(175),"record height");

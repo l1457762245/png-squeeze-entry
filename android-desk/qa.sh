@@ -24,11 +24,21 @@ keytool -genkeypair -keystore "$tmp/temp.p12" -alias ci -keyalg RSA -keysize 204
 # Build a separate, offline-only renderer test. The release manifest and binaries are unchanged.
 mkdir -p "$tmp/card"
 cp -r src res build.sh "$tmp/card/"
-cp tests/CardCheck.java "$tmp/card/src/cn/starboard/deskplus/"
+cp tests/CardCheck.java tests/Offline.java "$tmp/card/src/cn/starboard/deskplus/"
+# Replace the transport only inside the offline test tree. No credential or network access.
+python3 - "$tmp/card/src/cn/starboard/deskplus/Auth.java" <<'TRANSPORT'
+from pathlib import Path
+import sys
+p=Path(sys.argv[1])
+src=p.read_text()
+p.write_text(src[:src.index("        HttpsURLConnection c=")]+"        return Offline.call(path,bearer,data);\n    }\n"+src[src.index("    static String error"):])
+TRANSPORT
 cat >"$tmp/card/AndroidManifest.xml" <<'MANIFEST'
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="cn.starboard.deskplus" android:versionCode="34" android:versionName="test">
 <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="35"/>
 <application android:allowBackup="false" android:theme="@style/Desk" android:label="Offline card tests">
+<activity android:name="cn.starboard.deskplus.Main" android:exported="true"/>
+<activity android:name="cn.starboard.deskplus.Manager" android:exported="false"/>
 <activity android:name="cn.starboard.deskplus.CardCheck" android:exported="true"/>
 </application>
 </manifest>
@@ -95,6 +105,7 @@ snap(){
   adb shell uiautomator dump /sdcard/ui.xml >/dev/null
   adb exec-out cat /sdcard/ui.xml >"$tmp/ui.xml"
   echo "Received $1 UI tree"
+  if [ "${quiet:-}" = 1 ]; then return; fi
   python3 - "$tmp/ui.xml" <<'LABELS'
 import sys,xml.etree.ElementTree as E
 print([e.get('text') for e in E.parse(sys.argv[1]).iter() if e.get('text') and e.get('package')=='cn.starboard.aicards'])
@@ -142,3 +153,68 @@ grep -q 'PASS opted-in image' output/ui-checks.txt
 grep -q 'PASS partial view' output/ui-checks.txt
 grep -q 'PASS 7 slots' output/ui-checks.txt
 grep -q 'PASS compact admin' output/ui-checks.txt
+
+# Run production activities against the memory-only transport. Never log text from the private panel.
+quiet=1
+adb shell am force-stop cn.starboard.aicards
+adb shell am start -W -n cn.starboard.aicards/cn.starboard.deskplus.Main
+sleep 2
+snap simulated-activation
+tap '版本 3.3'
+snap simulated-manager
+tap '请输入密码'
+adb shell input text "$(openssl rand -hex 14)"
+adb shell input keyevent KEYCODE_ENTER
+sleep 2
+snap simulated-dashboard
+grep -q '生成密钥' "$tmp/ui.xml"
+tap '生成密钥'
+snap simulated-created
+checkpair(){
+   python3 - "$tmp/ui.xml" "$1" "$tmp/hash" <<'PAIR'
+import hashlib,sys,re,xml.etree.ElementTree as E
+from pathlib import Path
+f,mode,path=sys.argv[1:]
+labels=[e.get('text','') for e in E.parse(f).iter()]
+keys=[s for s in labels if re.fullmatch('密钥 [A-Z0-9]{20}',s)]
+pws=[s for s in labels if re.fullmatch('密码 [A-Z0-9]{10}',s)]
+assert len(keys)==1
+if mode=='hide':
+ assert not pws and any('••••' in s for s in labels)
+else:
+ assert len(pws)==1 and mode in labels
+ fingerprint=hashlib.sha256((keys[0]+pws[0]).encode()).hexdigest()
+ if not Path(path).exists():Path(path).write_text(fingerprint)
+ else:assert Path(path).read_text()==fingerprint
+PAIR
+}
+checkpair 未激活
+tap '隐藏密码'
+snap simulated-masked
+checkpair hide
+tap '显示密码'
+snap simulated-revealed
+checkpair 未激活
+tap '详情  ›'
+snap simulated-details
+tap '撤销授权'
+snap simulated-confirm
+tap '确认撤销'
+snap simulated-revoked
+checkpair 已撤销
+echo 'PASS Android admin offline flow, generate, hide, reveal, confirm revoke and retain identical full pair' | tee -a output/ui-checks.txt
+tap '进入工作台'
+sleep 1
+snap simulated-accounts
+grep -q '消息' "$tmp/ui.xml"
+grep -q '联系人' "$tmp/ui.xml"
+tap '联系人'
+snap simulated-contacts
+grep -q '创建群聊' "$tmp/ui.xml"
+tap '我'
+snap simulated-settings
+grep -q '密钥管理' "$tmp/ui.xml"
+tap '密钥管理'
+snap simulated-reauth
+grep -q '管理员登录' "$tmp/ui.xml"
+echo 'PASS Android offline owner enter, messages, contacts, settings, admin re-entry requires login' | tee -a output/ui-checks.txt
