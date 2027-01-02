@@ -54,27 +54,42 @@ final class Badge {
         if("out".equals(next))values=new JSONObject();
         put("state",next,now);
     }
+    String account(){
+        if(!get("hint").isEmpty())return get("hint");
+        return get("user");
+    }
+    boolean hasUsage(){return !get("used").isEmpty()||!get("extra").isEmpty()||!get("video").isEmpty()||!get("reset").isEmpty();}
     // Only accept a small fixed schema from the foreground browser. Never retain unrecognised fields.
     String apply(int site,JSONObject signal,long now){
         String s=signal.optString("state","");
-        if(!"in".equals(s)){
-            if("out".equals(s)){state("out",now);return "需登录";}
-            if("error".equals(s)){state("error",now);return "网络未连接";}
-            if(!"out".equals(get("state")))state("unknown",now);
-            return "未确认登录";
+        if("out".equals(s)){state("out",now);return "需登录";}
+        if("error".equals(s)){state("error",now);return "网络未连接";}
+        boolean online="in".equals(s);
+        if(!online&&!"unknown".equals(s))return "未确认登录";
+        boolean partial=signal.has("name")||signal.has("avatar")||signal.has("user")||signal.has("used")||
+                signal.has("extra")||signal.has("reset")||signal.has("video")||signal.has("box");
+        if(!online&&!partial){
+            if(!recent(now)&&!"out".equals(get("state")))state("unknown",now);
+            return recent(now)?"已保留最近登录记录":"未确认登录";
         }
         String hint=signal.optString("hint","");
         boolean goodHint=site==0&&hint.matches("[a-z0-9.+_-]{1,3}[*]{3}[a-z0-9.+_-]{0,2}@[a-z0-9.-]{1,64}[.][a-z]{2,15}");
         if(goodHint&&!get("hint").isEmpty()&&!get("hint").equals(hint))values=new JSONObject();
+        String user=signal.optString("user","").trim();
+        boolean goodUser=site==0&&user.matches("@?[\\p{L}\\p{N} _·.\\-]{1,32}")&&!user.matches(".*\\d{5}.*");
+        if(goodUser&&!get("user").isEmpty()&&!get("user").equals(user)&&!goodHint)values=new JSONObject();
         String name=signal.optString("name","").trim();
         if(site==0&&name.matches("[\\p{L}\\p{N} _·.\\-]{1,32}")&&!name.matches(".*[0-9]{5}.*")){
             if(!get("name").isEmpty()&&!get("name").equals(name))values=new JSONObject();
             put("name",name,now);
         }
         if(goodHint)put("hint",hint,now);
-        state("in",now);
+        if(goodUser)put("user",user,now);
+        if(online)state("in",now);
+        else if(!recent(now))state("unknown",now);
         if(site!=0)return "已确认登录";
         StringBuilder got=new StringBuilder();
+        if(goodUser||goodHint)got.append(" 账号");
         double used=signal.optDouble("used",-1);
         if(used>=0&&used<=100){
             double pct=Math.round(used*100)/100.0;
@@ -96,7 +111,8 @@ final class Badge {
                 }
             }
         }
-        return got.length()==0?"已确认登录，当前未见额度":"已同步"+got;
+        if(!get("avatar").isEmpty()&&at("avatar")==now)got.append(" 头像");
+        return got.length()==0?(online?"已确认登录，当前未见额度":"未确认登录"):"已同步"+got;
     }
     static Bitmap decode(String b64){
         if(b64==null||b64.length()<4||b64.length()>24000||!b64.startsWith("/9j/"))return null;
@@ -108,7 +124,7 @@ final class Badge {
             return BitmapFactory.decodeByteArray(bytes,0,bytes.length);
         }catch(Exception bad){return null;}
     }
-    private static String encode(Bitmap image){
+    static String encode(Bitmap image){
         ByteArrayOutputStream buf=new ByteArrayOutputStream();
         if(!image.compress(Bitmap.CompressFormat.JPEG,84,buf)||buf.size()>17500)return "";
         return Base64.encodeToString(buf.toByteArray(),Base64.NO_WRAP);

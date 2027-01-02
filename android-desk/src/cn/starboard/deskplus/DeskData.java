@@ -55,7 +55,7 @@ final class DeskData {
         String value(String key){return manual(key)?handwritten(key):badge.get(key);}
         long when(String key){return manual(key)?noteTime(key):badge.at(key);}
         double percent(){try{return Double.parseDouble(value("used"));}catch(Exception e){return -1;}}
-        String hint(){return badge.get("hint");}
+        String hint(){return badge.account();}
         boolean different(Badge next,String field){
             return !badge.get(field).isEmpty()&&!next.get(field).isEmpty()&&!badge.get(field).equals(next.get(field));
         }
@@ -63,7 +63,9 @@ final class DeskData {
             if("out".equals(next.get("state"))||different(next,"name")||different(next,"hint")){
                 hideOldNotes=true;signedIn=false;
             }
-            if(different(next,"hint"))hideIdentity=true;
+            if(different(next,"hint")||(different(next,"user")&&next.get("hint").isEmpty())){
+                hideIdentity=true;signedIn=false;hideOldNotes=true;
+            }
             badge=next;
         }
         Member(String key,int n,int p,String alias,String duty,long time) {

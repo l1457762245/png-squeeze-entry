@@ -26,7 +26,7 @@ mkdir -p "$tmp/card"
 cp -r src res build.sh "$tmp/card/"
 cp tests/CardCheck.java "$tmp/card/src/cn/starboard/deskplus/"
 cat >"$tmp/card/AndroidManifest.xml" <<'MANIFEST'
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="cn.starboard.deskplus" android:versionCode="32" android:versionName="test">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="cn.starboard.deskplus" android:versionCode="33" android:versionName="test">
 <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="35"/>
 <application android:allowBackup="false" android:theme="@style/Desk" android:label="Offline card tests">
 <activity android:name="cn.starboard.deskplus.CardCheck" android:exported="true"/>
@@ -35,16 +35,15 @@ cat >"$tmp/card/AndroidManifest.xml" <<'MANIFEST'
 MANIFEST
 OUT="$tmp/qa-output" bash "$tmp/card/build.sh"
 "$bt/apksigner" sign --ks "$tmp/temp.p12" --ks-pass env:TEMP_PASS --out "$tmp/card.apk" "$tmp/qa-output/AiDesk-unsigned.apk"
-# Check independent installation beside 3.0 with two disposable certificates.
+# Verify upgrading from the previous public 3.1 build signed with the same temporary certificate.
 if test -n "${GITHUB_REPOSITORY:-}"; then
-    old=877356430f3eaf59c469885a18c6fa2927e1a2e3
+    old=c7bdf44c62eac49f17792cd1401a34bc0b088ab5
     mkdir -p "$tmp/v30"
     git fetch --quiet --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$old"
     git -C "$(git rev-parse --show-toplevel)" archive "$old" android-desk | tar -x -C "$tmp/v30"
     OUT="$tmp/old-release" bash "$tmp/v30/android-desk/build.sh"
-    grep -q "versionCode='30'" "$tmp/old-release/badging.txt"
-    keytool -genkeypair -keystore "$tmp/other.p12" -alias prior -keyalg RSA -keysize 2048 -storepass:env TEMP_PASS -validity 3 -dname "CN=Legacy QA only" >/dev/null
-    "$bt/apksigner" sign --ks "$tmp/other.p12" --ks-pass env:TEMP_PASS --out "$tmp/previous.apk" "$tmp/old-release/AiDesk-unsigned.apk"
+    grep -q "versionCode='31'" "$tmp/old-release/badging.txt"
+    "$bt/apksigner" sign --ks "$tmp/temp.p12" --ks-pass env:TEMP_PASS --out "$tmp/previous.apk" "$tmp/old-release/AiDesk-unsigned.apk"
 fi
 unset TEMP_PASS
 export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
@@ -77,20 +76,18 @@ adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard
 if test -f "$tmp/previous.apk"; then
   adb install "$tmp/previous.apk"
-  adb shell am start -W -n cn.starboard.deskplus/.Main
+  adb shell am start -W -n cn.starboard.aicards/cn.starboard.deskplus.Main
   sleep 2
-  adb shell dumpsys package cn.starboard.deskplus > "$tmp/v30info"
-  grep -q 'versionName=3.0' "$tmp/v30info"
+  adb shell dumpsys package cn.starboard.aicards > "$tmp/v30info"
+  grep -q 'versionName=3.1' "$tmp/v30info"
 fi
 adb install -r "$tmp/debug.apk"
 adb shell dumpsys package cn.starboard.aicards > "$tmp/v31info"
-grep -q 'versionName=3.1' "$tmp/v31info"
+grep -q 'versionName=3.2' "$tmp/v31info"
 if test -f "$tmp/previous.apk"; then
-  adb shell dumpsys package cn.starboard.deskplus > "$tmp/v30again"
-  grep -q 'versionName=3.0' "$tmp/v30again"
-  grep -q "name='cn.starboard.aicards' versionCode='31'" output/badging.txt
-  grep -q "application-label:'AI 工作台 3.1'" output/badging.txt
-  echo 'PASS 3.1 coexists with 3.0, different app IDs and different temporary certificates' | tee output/coexist.txt
+  grep -q "name='cn.starboard.aicards' versionCode='32'" output/badging.txt
+  grep -q "application-label:'AI 工作台 3.2'" output/badging.txt
+  echo 'PASS Android 15 in-place upgrade 3.1 to 3.2 with matching test certificate' | tee output/upgrade.txt
 fi
 adb shell am start -W -n cn.starboard.aicards/cn.starboard.deskplus.Main
 sleep 3
@@ -121,7 +118,7 @@ snap activation
 grep -q '激活工作台' "$tmp/ui.xml"
 grep -q '输入 20 位密钥' "$tmp/ui.xml"
 grep -q '输入对应密码' "$tmp/ui.xml"
-tap '版本 3.1'
+tap '版本 3.2'
 snap login
 grep -q '管理员登录' "$tmp/ui.xml"
 grep -q 'admin' "$tmp/ui.xml"
@@ -129,7 +126,7 @@ echo 'PASS Android 15 install, launch, fields and version tap into admin' | tee 
 adb shell am force-stop cn.starboard.aicards
 adb install -r "$tmp/card.apk"
 adb shell am start -W -n cn.starboard.aicards/cn.starboard.deskplus.CardCheck
-sleep 6
+sleep 11
 snap account-cards
 adb logcat -d -s CardCheck:I AndroidRuntime:E | tail -50
 grep -q 'PASS 7 slots' "$tmp/ui.xml"
@@ -139,4 +136,8 @@ grep -q 'Muse 02' "$tmp/ui.xml"
 grep -q '在线' "$tmp/ui.xml"
 grep -q '需登录' "$tmp/ui.xml"
 grep -q '视频 余 0 次' "$tmp/ui.xml"
-adb logcat -d -s CardCheck:I | grep 'PASS 7 slots' | tee -a output/ui-checks.txt
+adb logcat -d -s CardCheck:I | grep 'PASS ' | tee -a output/ui-checks.txt
+grep -q 'PASS sign-in without reload' output/ui-checks.txt
+grep -q 'PASS opted-in image' output/ui-checks.txt
+grep -q 'PASS partial view' output/ui-checks.txt
+grep -q 'PASS 7 slots' output/ui-checks.txt

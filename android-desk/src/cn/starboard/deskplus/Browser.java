@@ -18,6 +18,7 @@ public abstract class Browser extends Screen {
     private int site;
     private WebView web;
     private CardReader reader;
+    private LiveProfile banner;
     private TextView domain,notice,webName;
     private String typedName;
     private ProgressBar progress;
@@ -64,10 +65,13 @@ public abstract class Browser extends Screen {
                 pop("上个账号正在关闭，请稍候重试");finish();return;
             }
             setup();toolbar(req);
+            if(site==0&&req.getBooleanExtra("cardRead",false)){
+                banner=new LiveProfile(this);root.addView(banner.view,lp(M,W));
+            }
             web=new WebView(this);
             root.addView(web,stretch());
             configure();
-            if(req.getBooleanExtra("cardRead",false))reader=new CardReader(this,web,site);
+            if(req.getBooleanExtra("cardRead",false))reader=new CardReader(this,web,site,banner,this::saveSignals);
             web.loadUrl(Sites.HOME[site]);
         } catch(RuntimeException|LinkageError e) {
             new AlertDialog.Builder(this).setTitle("未能启动独立网页")
@@ -78,7 +82,7 @@ public abstract class Browser extends Screen {
 
     private void toolbar(Intent req){
         LinearLayout top=row();pad(top,7,4,6,4);top.setBackgroundColor(WHITE);
-        TextView swap=button("‹  切换",ACCENT,MINT,v->closePage());pad(swap,10,0,10,0);
+        TextView swap=button("‹  切换",ACCENT,MINT,v->returnToList());pad(swap,10,0,10,0);
         top.addView(swap,lp(W,42));sep(top,10);
         LinearLayout name=stack();
         webName=line(req.getStringExtra("title"),16,INK,true);name.addView(webName,lp(M,W));gap(name,3);
@@ -182,6 +186,12 @@ public abstract class Browser extends Screen {
                 hasError=false;domain.setText(Sites.host(url));
                 progress.setVisibility(View.VISIBLE);
             }
+            @Override public void onPageCommitVisible(WebView view,String url){
+                if(reader!=null&&!hasError&&Sites.allowed(site,url))reader.loaded();
+            }
+            @Override public void doUpdateVisitedHistory(WebView view,String url,boolean reload){
+                if(reader!=null&&!hasError&&Sites.allowed(site,url))reader.loaded();
+            }
             @Override public void onPageFinished(WebView view,String url){
                 if(!hasError&&Sites.allowed(site,url)){
                     domain.setText(Sites.host(url));
@@ -237,7 +247,12 @@ public abstract class Browser extends Screen {
         if(uri!=null&&"content".equals(uri.getScheme()))list.add(uri);
     }
     private void closePage(){if(!leaving){leaving=true;finish();}}
-    @Override public void onBackPressed(){if(web!=null&&web.canGoBack())web.goBack();else closePage();}
+    private void returnToList(){
+        if(leaving)return;
+        if(reader==null){closePage();return;}
+        reader.beforeExit(this::closePage);
+    }
+    @Override public void onBackPressed(){if(web!=null&&web.canGoBack())web.goBack();else returnToList();}
     @Override protected void onPause(){
         active=false;checking=false;generation++;authorizationTimer.removeCallbacks(poll);
         if(reader!=null)reader.pause();

@@ -54,8 +54,9 @@ final class AccountTile {
         LinearLayout line=a.row();
         String titleText=m.title;
         if(titleText.equals(m.heading())||titleText.equals(m.tag())||m.generic())
-            titleText=m.heading().equals(m.tag())?"点头像设置名字":"";
+            titleText=m.heading().equals(m.tag())?(m.site==0&&on?"等待官网显示账号":"点头像设置名字"):"";
         if(!m.hint().isEmpty())titleText=m.hint();
+        else if(m.site==0&&on&&"out".equals(m.badge.get("state")))titleText="点此进入 Muse 登录";
         else if(m.hideIdentity)titleText="账号变化 · 点头像确认";
         if(!m.heading().equals(m.tag())){
             line.addView(tag(m.tag(),Sites.COLORS[m.site],Sites.TINTS[m.site]));a.sep(line,6);
@@ -121,7 +122,7 @@ final class AccountTile {
             long t=person.when(k);if(t>0){min=Math.min(min,t);max=Math.max(max,t);}
         }
         if(max!=0)note+="   "+(min==max?"额度 ":"最早记录 ")+when(now,min);
-        else if(person.site==0)note+="   点此查看同步方法";
+        else if(person.site==0)note+=enabled?"   打开设置查看用量":"   点此开启同步";
         checked.setText(note);
     }
 }

@@ -14,6 +14,11 @@ import cn.starboard.deskplus.DeskData.Member;
 public final class CardCheck extends Screen {
     private WebView web;
     private String probe;
+    private LiveProfile banner;
+    private CardReader reader;
+    private int stage;
+    private long changedAt;
+    private String sample;
     private static void want(boolean ok,String name){if(!ok)throw new AssertionError(name);}
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);setup();
@@ -23,25 +28,74 @@ public final class CardCheck extends Screen {
                 String line;while((line=r.readLine())!=null)text.append(line).append('\n');
             }
             probe=text.toString()+"(0)";
+            getIntent().putExtra("picture32",true);
+            banner=new LiveProfile(this);root.addView(banner.view,lp(M,W));
             web=new WebView(this);root.addView(web,stretch());
             web.getSettings().setJavaScriptEnabled(true);
             web.getSettings().setBlockNetworkLoads(true);
+            reader=new CardReader(this,web,0,banner,this::signal);
             web.setWebViewClient(new WebViewClient(){
-                @Override public void onPageFinished(WebView view,String url){
-                    web.postDelayed(()->web.evaluateJavascript(probe,raw->{
-                        try{test(new JSONObject(raw));}
-                        catch(Throwable x){fail(x);}
-                    }),500);
-                }
+                @Override public void onPageFinished(WebView view,String url){reader.loaded();}
             });
-            String sample="<meta name=viewport content='width=device-width'><header><button aria-label='Profile menu'>Sample</button>"
+            sample="<meta name=viewport content='width=device-width'><header><button aria-label='Profile menu'>Sample</button>"
                 +"<span data-testid='muse-name'>松果</span><img alt='Muse avatar' src='data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2216%22 height=%2216%22%3E%3Ccircle cx=%228%22 cy=%228%22 r=%228%22 fill=%22blue%22/%3E%3C/svg%3E'></header>"
                 +"<section><h2>本周用量</h2>本周已用 31% · 额外词元 450 · 视频剩余 0 次 · 1月3日重置</section>";
-            web.loadDataWithBaseURL("https://muse.ai/",sample,"text/html","UTF-8",null);
+            web.loadDataWithBaseURL("https://muse.ai/","<meta name=viewport content='width=device-width,initial-scale=1'><header><button>Sign in</button></header>","text/html","UTF-8",null);
+            web.postDelayed(()->{if(stage<6)fail(new AssertionError("session transition timeout at "+stage));},8700);
         }catch(Throwable x){fail(x);}
     }
+    private void replace(String fragment){
+        web.evaluateJavascript("document.body.innerHTML="+JSONObject.quote(fragment),null);
+    }
+    private static boolean textShown(View item,String text){
+        if(item instanceof TextView&&text.contentEquals(((TextView)item).getText()))return true;
+        if(item instanceof ViewGroup)for(int k=0;k<((ViewGroup)item).getChildCount();k++)if(textShown(((ViewGroup)item).getChildAt(k),text))return true;
+        return false;
+    }
+    private void signal(){
+        try{
+            Badge b=Badge.load(reader.result().getStringExtra("card"));
+            if(stage==0&&"out".equals(b.get("state"))){
+                stage=1;changedAt=SystemClock.uptimeMillis();
+                replace("<header><div role='button' aria-label='我的账号'><div style='width:50px;height:50px;background-image:linear-gradient(90deg,red,blue)' role='img' aria-label='Your profile picture'></div><span>river31@example.test</span></div></header>");
+            }else if(stage==1&&"in".equals(b.get("state"))){
+                want("riv***31@example.test".equals(b.account()),"foreground masked account");
+                want(textShown(banner.view,"在线")&&textShown(banner.view,b.account()),"native top banner");
+                long wait=SystemClock.uptimeMillis()-changedAt;
+                want(wait<3500,"SPA sign-in delay");
+                android.util.Log.i("CardCheck","PASS sign-in without reload and visible identity banner after "+wait+" ms");
+                stage=2;
+            }
+            if(stage==2&&!"".equals(b.get("avatar"))){
+                want("window".equals(b.get("source")),"bounded thumbnail");
+                Bitmap pic=Badge.decode(b.get("avatar"));want(pic!=null&&pic.getWidth()==96&&Color.red(pic.getPixel(20,48))>Color.blue(pic.getPixel(20,48)),"thumbnail matches synthetic image");
+                android.util.Log.i("CardCheck","PASS opted-in image region from local test window");
+                stage=3;
+                replace("<div role='dialog'><h2>设置</h2><span>本周已用 44%</span><span>视频剩余 6 次</span></div>");
+            }else if(stage==3&&"6".equals(b.get("video"))){
+                want("44".equals(b.get("used"))&&b.recent(System.currentTimeMillis())&&!b.account().isEmpty(),"partial panel preserved sign-in");
+                stage=4;
+                replace("<header><div role='button' aria-label='我的账号'><span>river32@example.test</span></div></header>");
+            }else if(stage==4&&"riv***32@example.test".equals(b.account())){
+                want(!b.hasUsage()&&b.get("avatar").isEmpty(),"stale quota and image removed after switch");
+                stage=5;replace("<header><button>登录</button></header>");
+                web.postDelayed(()->reader.beforeExit(()->{
+                    try{
+                        Badge last=Badge.load(reader.result().getStringExtra("card"));
+                        want("out".equals(last.get("state"))&&last.account().isEmpty()&&!last.hasUsage(),"final sample before returning to list");
+                        stage=6;reader.pause();
+                        android.util.Log.i("CardCheck","PASS partial view, account switch and last-moment logout");
+                        replace(sample);
+                        web.postDelayed(()->web.evaluateJavascript(probe,raw->{
+                            try{test(new JSONObject(raw));}catch(Throwable x){fail(x);}
+                        }),500);
+                    }catch(Throwable bad){fail(bad);}
+                }),80);
+            }
+        }catch(Throwable bad){fail(bad);}
+    }
     private void fail(Throwable x){
-        android.util.Log.e("CardCheck","Card assertions",x);root.removeAllViews();
+        stage=99;if(reader!=null)reader.pause();android.util.Log.e("CardCheck","Card assertions",x);root.removeAllViews();
         root.addView(label("FAILED "+x.getClass().getSimpleName()+" "+x.getMessage(),13,WARN,false));
     }
     private void test(JSONObject raw)throws Exception{
@@ -100,7 +154,7 @@ public final class CardCheck extends Screen {
         want("abc***02@example.test".equals(check.hint())&&check.hideIdentity&&check.value("video").isEmpty()&&check.photoData().isEmpty()&&!check.heading().equals("A"),"account switch");
         root.removeAllViews();web.destroy();
         ScrollView list=new ScrollView(this);LinearLayout grid=stack();pad(grid,12,10,12,10);list.addView(grid);root.addView(list,stretch());
-        grid.addView(label("PASS 7 slots / 3.1",14,INK,true));gap(grid,6);
+        grid.addView(label("PASS 7 slots / 3.2",14,INK,true));gap(grid,6);
         for(int i=1;i<=7;i++)for(Member m:db.members)if(m.site==0&&m.number==i){
             AccountTile card=new AccountTile(this,m,true,false,false,()->{},()->{},()->{},()->{});
             grid.addView(card.root,lp(M,W));gap(grid,8);

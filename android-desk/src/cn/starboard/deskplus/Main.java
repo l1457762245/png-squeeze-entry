@@ -38,8 +38,8 @@ public final class Main extends Screen {
         activation(Auth.load(this).isEmpty()?"":"正在检查授权…");
     }
     private TextView versionButton(){
-        TextView version=button("版本 3.1",ACCENT,0,v->startActivity(new Intent(this,Manager.class)));
-        version.setTextSize(14);version.setContentDescription("版本 3.1 · 管理员登录");
+        TextView version=button("版本 3.2",ACCENT,0,v->startActivity(new Intent(this,Manager.class)));
+        version.setTextSize(14);version.setContentDescription("版本 3.2 · 管理员登录");
         return version;
     }
     private TextView authHint;
@@ -350,7 +350,7 @@ public final class Main extends Screen {
                 else t.append(v).append(i==0?"%":i==1?" 次":"").append(m.manual(k)?"   手记 ":"   网页 ").append(stamp.format(new Date(m.when(k))));
                 t.append("\n");
             }
-            t.append("\n打开 Muse 菜单 → 设置，显示用量后点顶部「同步」。视频生成次数需在显示次数的页面单独同步。未显示时保留上次记录。");
+            t.append("\n打开 Muse，登录后看顶部账号栏。头像菜单或设置里显示的账号和用量会自动检查。视频次数需在网页明确显示时才能读取。缺失项会保留上次记录。");
         }
         t.append("\n\n只检查当前打开的网页。换账号请新建账号位，避免混用旧记录。");
         new AlertDialog.Builder(this).setTitle(m.heading()).setMessage(t.toString())
@@ -367,14 +367,14 @@ public final class Main extends Screen {
                 }).show();return;
         }
         new AlertDialog.Builder(this).setTitle("在本机同步账号卡片")
-          .setMessage("只在当前打开的官方网址检查登录标志。Muse 还会尝试识别页面上可见的 AI 名字、头像、打码邮箱、每周用量、视频次数和额外词元。\n\n打开 Muse 菜单 → 设置查看额度。可以点顶部「同步」，点「切换」回列表。识别不到的项目可点头像或用量区补充。\n\n这些信息只保存在手机，不上传给授权服务。可从账号菜单关闭并清除。")
+          .setMessage("只在当前打开的官方网址检查登录标志。Muse 还会尝试识别页面上可见的 AI 名字、头像、打码邮箱、每周用量、视频次数和额外词元。\n\n登录后查看顶部的账号和状态。打开 Muse 菜单 → 设置查看额度，页面出现数字时自动检查，点「切换」回列表。识别不到的项目可点头像或用量区补充。\n\n这些信息只保存在手机，不上传给授权服务。可从账号菜单关闭并清除。")
           .setPositiveButton("开启同步",(d,i)->{db.sp.edit().putBoolean("read31",true).apply();render();after.run();})
           .setNegativeButton("仅手动",(d,i)->{db.sp.edit().putBoolean("read31",false).apply();render();after.run();}).show();
     }
     private void memberMenu(Member m){
         new AlertDialog.Builder(this).setTitle(m.heading()+" · "+m.tag()).setItems(new String[]{
             "AI 名字和头像","登录和用量详情","手动记录用量",m.pinned?"取消置顶":"置顶会话","账号备注和分工","加入群聊","API 设置",
-            m.signedIn?"取消登录标记":"手动标记已登录",autoCards()?"关闭所有账号同步":"开启账号同步","清除本卡网页记录","移除账号"},(d,i)->{
+            m.signedIn?"取消登录标记":"手动标记已登录",autoCards()?"关闭所有账号同步":"开启账号同步","清除本卡网页记录",db.sp.getBoolean("picture32",false)?"关闭本机头像截取":"启用本机头像截取","移除账号"},(d,i)->{
             switch(i){
                 case 0:identity(m);break;
                 case 1:cardDetails(m);break;
@@ -387,6 +387,16 @@ public final class Main extends Screen {
                 case 8:syncChoice(()->{},true);break;
                 case 9:new AlertDialog.Builder(this).setTitle("清除 "+m.tag()+" 的同步记录？").setMessage("网页登录和手动设置会保留。")
                     .setNegativeButton("取消",null).setPositiveButton("清除",(dd,k)->{m.badge=new Badge();db.save();render();}).show();break;
+                case 10:
+                    if(db.sp.getBoolean("picture32",false)){
+                        db.sp.edit().putBoolean("picture32",false).apply();
+                        for(Member person:db.members)if("window".equals(person.badge.get("source"))){
+                            person.badge.values.remove("avatar");person.badge.values.remove("avatarAt");person.badge.values.remove("source");
+                        }
+                        db.save();render();pop("已关闭并清除截取的头像");
+                    }else{
+                        db.sp.edit().remove("picture32").apply();pop("下次打开已启用同步的 Muse 时可选择允许");
+                    }break;
                 default:remove(m);
             }
         }).show();
@@ -695,6 +705,12 @@ public final class Main extends Screen {
                 .setNegativeButton("取消",null).show();return;
         }
         if(!db.sp.contains("read31")){syncChoice(()->open(m,bodyText),false);return;}
+        if(m.site==0&&autoCards()&&!db.sp.contains("picture32")){
+            new AlertDialog.Builder(this).setTitle("登录后自动显示账号和头像")
+              .setMessage("工作台会在当前打开的 Muse 页面检查登录、账号和用量。邮箱在网页内打码。\n\n有些头像无法直接读取。允许时，应用会在本机从自己的网页窗口截取已识别的头像小区域，不取整屏，不上传。可随时在账号菜单关闭。")
+              .setPositiveButton("允许取头像",(d,i)->{db.sp.edit().putBoolean("picture32",true).apply();open(m,bodyText);})
+              .setNegativeButton("仅网页识别",(d,i)->{db.sp.edit().putBoolean("picture32",false).apply();open(m,bodyText);}).show();return;
+        }
         opening=true;
         if(bodyText!=null)copy(bodyText);
         Intent dest=new Intent().setClassName(this,Slots.class.getName()+"$P"+m.slot);
@@ -703,6 +719,7 @@ public final class Main extends Screen {
         try {
             dest.putExtra("confirmed",m.signedIn).putExtra("cardRead",autoCards());
             dest.putExtra("alias",m.hideIdentity?"":m.alias).putExtra("slotName",m.tag());
+            dest.putExtra("picture32",m.site==0&&db.sp.getBoolean("picture32",false));
             if(autoCards())dest.putExtra("previousCard",m.badge.values.toString());
             startActivityForResult(dest,440);
             boolean first=m.opened==0;
@@ -738,7 +755,7 @@ public final class Main extends Screen {
                         Badge badge=Badge.load(data.getStringExtra("card"));
                         if(data.getBooleanExtra("signedOut",false)){
                             a.signedIn=false;a.hideOldNotes=true;
-                            if(!a.hint().isEmpty()&&!a.hint().equals(badge.get("hint")))a.hideIdentity=true;
+                            if(!a.hint().isEmpty()&&!a.hint().equals(badge.account()))a.hideIdentity=true;
                         }
                         a.restoreBadge(badge);
                     }
@@ -905,7 +922,7 @@ public final class Main extends Screen {
     }
 
     private void help(){
-        info("使用说明  ·  3.1","1　独立登录\n首页卡片是账号位置。首次点开时，在官网核对域名、登录。点左侧头像可以改名字和照片，在网页顶部点名字也能直接改名。开启卡片同步后只检查当前打开的官网。绿点表示两分钟内确认过登录，灰点表示待确认，橙点提示需要登录或网络异常。点额度查时间和手动记录。长按可更改备注，最多添加 32 个位置。网站可能要求重新验证。\n\n"+
+        info("使用说明  ·  3.2","1　独立登录\n首页卡片是账号位置。首次点开时，在官网核对域名、登录。点左侧头像可以改名字和照片，在网页顶部点名字也能直接改名。开启卡片同步后只检查当前打开的官网。绿点表示两分钟内确认过登录，灰点表示待确认，橙点提示需要登录或网络异常。点额度查时间和手动记录。长按可更改备注，最多添加 32 个位置。网站可能要求重新验证。\n\n"+
             "2　轻量切换\n只加载当前网页，切换前请先保存网页里未发送的文字。VPN 分应用时请检查是否包含 AI 工作台。本应用不提供网络代理。\n\n"+
             "3　分配任务\n在「分工」写指令、选择成员，可单独设置职责。到「任务」点「复制并打开」，长按网页输入框粘贴并自己发送。群聊网页模式需逐个确认发送和回贴回复。API 模式仅向已配置的成员发送本次任务和对应分工，按平台计费。\n\n"+
             "4　登录受限\n部分第三方登录不支持内置网页。可使用网站提供的邮箱登录，或从网页菜单打开外部浏览器。外部登录不与卡片共享。\n\n"+

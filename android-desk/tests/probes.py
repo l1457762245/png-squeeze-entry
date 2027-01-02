@@ -68,7 +68,7 @@ with sync_playwright() as pw:
  check('separate profile signals and wrong site','<div data-testid="profile-name">Wrong</div>',None,origin='https://auth.muse.ai/')
  check('login flow returns to a page without a refresh','<header><button>Sign in</button></header>',{'state':'out'})
  page.evaluate("""() => {document.querySelector('header').innerHTML='<div role="button" aria-label="我的账号"><span>flow72@example.test</span></div>'}""")
- assert page.evaluate(src.strip()+'(0)')==dict(yes,hint='flo***72@example.test')
+ assert page.evaluate(src.strip()+'(0)')==dict(yes,hint='f***72@example.test')
  print('PASS SPA sign-in and account change')
  page.evaluate("""() => {document.querySelector('header').innerHTML='<button>登录</button>'}""")
  assert page.evaluate(src.strip()+'(0)')=={'state':'out'}
