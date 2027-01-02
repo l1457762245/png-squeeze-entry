@@ -48,15 +48,19 @@ final class LiveProfile {
         if(!live&&"待确认".equals(text))text="未确认";
         int c=live?0xff007b50:"需登录".equals(text)||"连接失败".equals(text)?0xffb25021:Screen.MUTED;
         dot.setBackground(a.shape(live?0xff0cbb7b:c,8,0));session.setText(text);session.setTextColor(c);
-        String who=b.account();
+        boolean multi="1".equals(b.get("multi"));
+        String who=multi?"请选定当前账号":b.account();
         if(who.isEmpty())who=b.get("name").isEmpty()?"尚未读到账号":"AI · "+b.get("name");
         identity.setText(who);
+        picture.setVisibility(multi?View.INVISIBLE:View.VISIBLE);
         if(!last.equals(b.get("avatar"))){
             last=b.get("avatar");Bitmap pic=Badge.decode(last);picture.setImageBitmap(pic);
             placeholder.setVisibility(pic==null?View.VISIBLE:View.INVISIBLE);
         }
+        placeholder.setVisibility(multi||picture.getDrawable()==null?View.VISIBLE:View.INVISIBLE);
         String line;
         if(!reason.isEmpty())line="仅在 Muse 官网页面自动识别";
+        else if(multi)line="多个邮箱无法区分，点开单个账号的资料";
         else if("需登录".equals(text))line="请先在下方登录 Muse";
         else if(b.account().isEmpty()&&b.get("name").isEmpty()&&!b.hasUsage())line="请展开头像菜单，显示账号后自动识别";
         else if(!b.hasUsage())line="打开 Muse 设置后自动检查用量";
@@ -69,7 +73,7 @@ final class LiveProfile {
             line=String.join("  ·  ",parts);
         }
         summary.setText(line);
-        detail="当前  "+text+"\n"+field(b,"账号","hint","")+field(b,"昵称","user","")+field(b,"AI 名字","name","")+
+        detail="当前  "+text+"\n"+(multi?"以下是上次记录，等待确认当前账号。\n":"")+"\n"+field(b,"登录邮箱","hint","")+field(b,"Muse 邮箱","agent","")+field(b,"昵称","user","")+field(b,"AI 名字","name","")+
           "头像   "+(last.isEmpty()?"未读到":"已取得 · "+clock.format(new Date(b.at("avatar"))))+"\n"+
           field(b,"已用","used","%")+field(b,"视频剩余","video"," 次")+field(b,"额外词元","extra","")+field(b,"重置","reset","")+
           "\n识别时间以手机为准。网页未显示时会保留该账号上次读到的值。\n\n未读到账号时，可展开官网头像菜单。未读到用量时，打开设置里的用量栏。页面改版或没有文字标签时，可能无法识别。";

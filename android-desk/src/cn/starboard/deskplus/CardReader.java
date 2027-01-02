@@ -134,20 +134,24 @@ final class CardReader {
                     long now=System.currentTimeMillis();
                     String state=obj.optString("state","");
                     if("out".equals(state)){signedOut=true;inThisVisit=false;lastImage=0;displayed="";}
+                    if(obj.optBoolean("multi",false)){inThisVisit=false;lastImage=0;displayed="";}
                     actual="in".equals(state);
                     if(actual)inThisVisit=true;
                     String before=badge.account();
                     String image=obj.optString("avatar","");
                     if(!image.isEmpty()&&image.equals(displayed)&&!badge.get("avatar").isEmpty()
                        &&(obj.optString("hint","").isEmpty()||before.equals(obj.optString("hint")))
+                       &&(obj.optString("agent","").isEmpty()||badge.get("agent").equals(obj.optString("agent")))
                        &&(obj.optString("name","").isEmpty()||badge.get("name").equals(obj.optString("name"))))obj.remove("avatar");
                     String note=badge.apply(site,obj,now);
                     if(!image.isEmpty()&&obj.has("avatar")&&!badge.get("avatar").isEmpty()){
                         displayed=image;badge.put("source","web",now);
                     }
                     if(!before.equals(badge.account()))lastImage=0;
+                    if("1".equals(badge.get("multi"))){actual=false;inThisVisit=false;}
                     send();
                     if(tapped)activity.pop(note);
+                    if("1".equals(badge.get("multi"))){finishPending();return;}
                     JSONArray box=obj.optJSONArray("box");
                     if(picture&&box!=null&&(lastImage==0||tapped||SystemClock.uptimeMillis()-lastImage>=8000)&&
                         !"out".equals(state)&&!"error".equals(state)&&capture(box,op,here))return;

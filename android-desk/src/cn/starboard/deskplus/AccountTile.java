@@ -93,7 +93,7 @@ final class AccountTile {
             }
             a.gap(center,3);
         }
-        if(m.site!=0||(!m.badge.hasUsage()&&m.percent()<0&&m.value("video").isEmpty()))metrics.addView(checked,a.lp(Screen.M,Screen.W));
+        if(m.site==0&&"1".equals(m.badge.get("multi")))metrics.addView(checked,a.lp(Screen.M,Screen.W));else if(m.site!=0||(!m.badge.hasUsage()&&m.percent()<0&&m.value("video").isEmpty()))metrics.addView(checked,a.lp(Screen.M,Screen.W));
         metrics.setOnClickListener(v->details.run());center.addView(metrics,a.lp(Screen.M,Screen.W));root.addView(center,a.flex());
         refresh(System.currentTimeMillis(),offline);
     }
@@ -122,6 +122,7 @@ final class AccountTile {
         else if(person.site==0)note+=enabled?"   打开设置查看用量":"   点此开启同步";
         state.setContentDescription(label+" · "+note);
         checked.setText(person.site==0?(enabled?"点用量查看同步方法":"点这里开启同步"):note);
-        if(person.site==0&&person.opened==0)checked.setVisibility(View.GONE);
+        if("1".equals(b.get("multi")))checked.setText("上次记录 · 请选择当前账号");
+        else if(person.site==0&&person.opened==0)checked.setVisibility(View.GONE);
     }
 }

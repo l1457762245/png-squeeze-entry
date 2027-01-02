@@ -63,7 +63,7 @@ final class DeskData {
             if("out".equals(next.get("state"))||different(next,"name")||different(next,"hint")){
                 hideOldNotes=true;signedIn=false;
             }
-            if(different(next,"hint")||(different(next,"user")&&next.get("hint").isEmpty())){
+            if(different(next,"hint")||different(next,"agent")||(different(next,"user")&&next.get("hint").isEmpty())){
                 hideIdentity=true;signedIn=false;hideOldNotes=true;
             }
             badge=next;

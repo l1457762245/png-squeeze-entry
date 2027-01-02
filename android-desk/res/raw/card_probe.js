@@ -3,7 +3,7 @@
   options=options||{};
   'use strict';
   const origins = [
-    ['https://muse.ai','https://www.muse.ai'],
+    ['https://muse.ai','https://www.muse.ai','https://app.muse.ai'],
     ['https://chatgpt.com','https://www.chatgpt.com'],
     ['https://www.doubao.com','https://doubao.com'],
     ['https://chat.deepseek.com'],
@@ -92,13 +92,19 @@
     if(container&&!/^(BODY|HTML)$/.test(container.tagName)){settings.add(container);personalAreas.add(container);}
   }
   for(const el of profileRoots)personalAreas.add(el);
-  const shortIds=new Set(),nicknames=new Set();
-  function readMail(text){
+  const seenOnPage=new Set(),shortIds=new Set(),nicknames=new Set(),agentIds=new Set(),personalIds=new Set();
+  const dedicatedAgent='[data-testid="muse-email"],[data-testid="assistant-email"],[data-testid="agent-email"],[aria-label="Muse email" i],[aria-label="Muse 邮箱"]';
+  const dedicatedOwner='[data-testid="account-email"],[data-testid="profile-email"],[data-testid="user-email"],[aria-label="Account email" i],[aria-label="账号邮箱"],[aria-label="账户邮箱"]';
+  function readMail(text,kind){
     const m=clean(text).match(/(?:^|[\s<（(：:,，])([a-z0-9._+\-]{1,64})@([a-z0-9.-]{1,63}\.[a-z]{2,15})(?=$|[\s>）),，])/ig)||[];
     for(const item of m){
       const [part,dom]=item.trim().replace(/^[<（(：:,，]/,'').toLowerCase().split('@');
       if(!part||!dom)continue;
-      shortIds.add(part.slice(0,part.length>6?3:1)+'***'+(part.length>3?part.slice(-2):'')+'@'+dom);
+      seenOnPage.add(part+"@"+dom);
+      const masked=part.slice(0,part.length>6?3:1)+'***'+(part.length>3?part.slice(-2):'')+'@'+dom;
+      shortIds.add(masked);
+      if(kind==='agent'&&dom==='muse.ai')agentIds.add(masked);
+      if(kind==='owner')personalIds.add(masked);
     }
   }
   function nickname(name){
@@ -121,7 +127,7 @@
     if(!text||/password|secret|token|verification|验证码|密码|密钥|口令|授权码|登录码/i.test(text))return null;
     if(pick.field==='account'){
       readMail(text);
-      return shortIds.size===1?{hint:Array.from(shortIds)[0]}:null;
+      return seenOnPage.size===1&&shortIds.size===1?{hint:Array.from(shortIds)[0]}:null;
     }
     if(pick.field==='name'&&text.length<=24&&/^[\p{L}\p{N} ·._-]+$/u.test(text)&&!/\d{5}/.test(text)){
       nickname(text);
@@ -130,7 +136,15 @@
     return null;
   }
   const identityFields=visible('[data-testid="account-email"],[data-testid="user-email"],[data-testid="profile-email"],[aria-label="Account email" i],[aria-label="账号邮箱"],[aria-label="账户邮箱"],[data-testid="account-menu"],[data-testid="profile-menu"],[role="menu"][aria-label="Account menu" i]',14);
-  for(const el of identityFields){readMail(words(el,260));readMail(caption(el));}
+  for(const el of identityFields){
+    if(el.closest('form')||el.querySelector('input[type=password]'))continue;
+    const kind=el.matches(dedicatedOwner)?'owner':'';
+    readMail(words(el,260),kind);readMail(caption(el),kind);
+  }
+  for(const el of visible(dedicatedAgent,6)){
+    if(el.closest('form')||el.querySelector('input[type=password]'))continue;
+    readMail(words(el,92),'agent');readMail(caption(el),'agent');
+  }
   for(const el of visible('[data-testid="user-name"],[data-testid="user-display-name"],[data-testid="account-name"],[data-testid="profile-name"],[data-testid="profile-display-name"],[aria-label="Account name" i],[aria-label="用户名"],[aria-label="账号昵称"]',10)){
     const name=words(el,64);if(name.includes('@')&&!name.startsWith('@'))readMail(name);else nickname(name);
     if(nicknames.size===1)account=true;
@@ -146,20 +160,17 @@
       if(!t)continue;
       if(t.includes('@')){
         if(/^@[\w.-]{1,28}$/.test(t))nickname(t);
-        else readMail(t);
+        else {
+          const agent=/^(?:(?:your )?(?:muse|assistant|agent)(?:['’]s)?\s*(?:email(?: address)?|邮箱(?:地址)?|电子邮件)|助手邮箱)\s*[:：\s]/i.test(t);
+          const owner=/^(?:account email|signed in as|login email|登录邮箱|个人邮箱|当前账户|账号邮箱|当前账号)\s*[:：\s]/i.test(t);
+          readMail(t,agent?'agent':owner?'owner':'');
+        }
       }
       const named=t.match(/^(?:username|account name|signed in as|logged in as|用户名|账户名称|账号昵称|昵称|当前账号|当前账户)\s*[:：]?\s+(.{1,32})$/i);
       if(named)nickname(named[1]);
       if(accountTerms.test(t)||/^(?:退出登录|登出|sign out|log out)$/i.test(t))account=true;
     }
   }
-  for(const area of personalAreas){
-    if(!area.matches('[class~="account-menu" i],[class~="profile-menu" i],[class~="profile-card" i],[data-testid="profile-menu"],[data-testid="account-menu"],[role=menu]'))continue;
-    const pics=visible('img,[role=img],[style*="background-image"],canvas,svg image',6,area);
-    if(pics.length===1&&shortIds.size===1&&!avatar)avatar=pics[0];
-  }
-  if(shortIds.size>1)return {state:'unknown'};
-  if(shortIds.size===1){out.hint=Array.from(shortIds)[0];account=true;}
   if(nicknames.size===1){out.user=Array.from(nicknames)[0];if(out.user.startsWith('@')&&settings.size)account=true;}
   // A current account photo is different from a logo or an image in a conversation.
   const profileCandidates=[];
@@ -180,16 +191,27 @@
     if(!avatar&&shown(img))avatar=img;
     if(shown(img)&&!el.querySelector('input')&&words(el,80).includes('@'))readMail(words(el,80));
   }
-  for(const area of personalAreas){
-    if(!area.matches('[class~="account-menu" i],[class~="profile-menu" i],[class~="profile-card" i],[data-testid="profile-menu"],[data-testid="account-menu"],[role=menu]'))continue;
-    const pics=visible('img,[role=img],[style*="background-image"],canvas,svg image',6,area);
-    if(pics.length===1&&shortIds.size===1&&!avatar)avatar=pics[0];
+  // A named Muse mailbox is a separate identity from the owner's login address.
+  // An unlabelled account chooser is intentionally ambiguous, even if one address ends in @muse.ai.
+  const agent=agentIds.size===1?Array.from(agentIds)[0]:'';
+  const chooser=visible('[data-testid*="account-switch" i],[data-testid*="account-picker" i],[aria-label="Switch account" i],[aria-label="Switch accounts" i],[aria-label="切换账号"],[role=listbox]',8).length>0;
+  const dual=shortIds.size===2&&agent&&personalIds.size===1&&!personalIds.has(agent)&&!chooser;
+  if(seenOnPage.size!==shortIds.size||(shortIds.size>1&&!dual))return {state:'unknown',multi:true};
+  if(dual){out.hint=Array.from(personalIds)[0];out.agent=agent;account=true;}
+  else if(shortIds.size===1){
+    const only=Array.from(shortIds)[0];
+    if(agent&&!personalIds.has(agent)){out.agent=agent;}
+    else {out.hint=only;account=true;}
   }
-  if(shortIds.size>1)return {state:'unknown'};
-  if(shortIds.size===1){out.hint=Array.from(shortIds)[0];account=true;}
+  for(const area of personalAreas){
+    if(!area.matches('[class~="account-menu" i],[class~="profile-menu" i],[class~="profile-card" i],[data-testid="profile-menu"],[data-testid="account-menu"],[role=menu]')&&!settings.has(area))continue;
+    const pics=visible('img,[role=img],[style*="background-image"],canvas,svg image',6,area);
+    if(pics.length===1&&out.hint&&!avatar&&area.querySelector(dedicatedOwner))avatar=pics[0];
+    else if(pics.length===1&&out.hint&&!avatar&&!settings.has(area))avatar=pics[0];
+  }
   if(nicknames.size===1)out.user=Array.from(nicknames)[0];
   // Muse usage is independent of video generation counts.
-  const panels = new Set(visible('[data-testid*="usage" i],[data-testid*="quota" i],[data-testid*="limit" i],[data-testid*="balance" i],[aria-label*="usage" i],[aria-label*="quota" i],[aria-label*="用量"],[aria-label*="额度"],[role="status"],[role="alert"],[role=progressbar],progress,[role=dialog],[role=menu],dialog',28));
+  const panels = new Set(visible('[aria-label*="video generation" i],[aria-label*="videos left" i],[aria-label*="视频剩余"],[aria-label*="生成视频"],[aria-label*="视频生成"],[aria-label*="额外词元"],[aria-label*="extra tokens" i],[aria-label*="weekly limit" i],[data-testid*="usage" i],[data-testid*="quota" i],[data-testid*="limit" i],[data-testid*="balance" i],[aria-label*="usage" i],[aria-label*="quota" i],[aria-label*="用量"],[aria-label*="额度"],[role="status"],[role="alert"],[role=progressbar],progress,[role=dialog],[role=menu],dialog',28));
   const headers = visible('h1,h2,h3,h4,[role=heading],legend',30);
   for(const e of headers) {
     if(/^(?:my usage|usage(?: limits?| information)?|weekly (?:limit|usage)|additional tokens|video (?:usage|generations?|limits?)|用量|使用情况|本周用量|每周用量|剩余额度|视频生成额度|视频生成次数|额外词元|额外用量)$/i.test(words(e,40))){
@@ -223,6 +245,11 @@
     s=clean(s.replace(/％/g,'%').replace(/(?:周使用量|本周使用情况|每周用量上限|每周用量限额|本周限额|每周限额)/g,'本周用量'));
     let wm=s.match(/(?:^|[|·\s])(?:you['’]ve used|you have used|used)\s+(\d{1,3}(?:\.\d+)?)%\s+of (?:your |the )?(?:weekly|week['’]s) (?:allowance|limit|usage)|已(?:经)?(?:使用|用了|用掉|消耗)(?:了)?\s*(?:本周|每周)(?:的)?(?:用量|额度|限额)?(?:的)?\s*(\d{1,3}(?:\.\d+)?)\s*%/i);
     if(wm&&+(wm[1]||wm[2])<=100)record('used',+(wm[1]||wm[2]));
+    const balance=/(?:本周|今天|今日)?(?:视频生成|生成视频)(?:次数|数量|额度)?\s*(?:还可用|可用|还剩|剩余|余)\s*[:：]?\s*(\d{1,6})\s*次(?!\s*[/／])|(?:本周|今天|今日)?(?:还可|还能|可再)生成视频\s*[:：]?\s*(\d{1,6})\s*(?:次|个|条|段)(?!\s*[/／])|(?:you have |you've got )?(\d{1,6})\s+(?:more )?(?:video generations?|videos?)\s+(?:left|remaining)\s+(?:today|this week)/ig;
+    let found;
+    while((found=balance.exec(s))){
+      if(!/[\d.,，/]/.test(s[found.index-1]||''))record('video',+(found[1]||found[2]||found[3]));
+    }
     const vid=s.match(/(?:还能生成|还可以生成|可再生成|今天还可生成|本周还可生成)\s*(\d{1,6})\s*(?:条|次|个|段|部)?\s*视频|(?:视频(?:生成)?(?:额度|次数)?)\s*[:：]?\s*(\d{1,6})\s*次(?:可用|剩余)|(?:you can (?:still )?(?:generate|create|make))\s+(\d{1,6})\s+more videos?/i);
     if(vid)record('video',+(vid[1]||vid[2]||vid[3]));
     // Percentages require explicit weekly/usage wording. A remaining percentage has opposite polarity.

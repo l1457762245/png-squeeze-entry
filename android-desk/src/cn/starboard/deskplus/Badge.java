@@ -13,7 +13,7 @@ final class Badge {
         if(site<0||site>=Sites.NAMES.length)return false;
         String h=Sites.host(url);
         switch(site){
-            case 0:return h.equals("muse.ai")||h.equals("www.muse.ai");
+            case 0:return h.equals("muse.ai")||h.equals("www.muse.ai")||h.equals("app.muse.ai");
             case 1:return h.equals("chatgpt.com")||h.equals("www.chatgpt.com");
             case 2:return h.equals("www.doubao.com")||h.equals("doubao.com");
             case 3:return h.equals("chat.deepseek.com");
@@ -56,7 +56,7 @@ final class Badge {
     }
     String account(){
         if(!get("hint").isEmpty())return get("hint");
-        return get("user");
+        return !get("user").isEmpty()?get("user"):get("agent");
     }
     boolean hasUsage(){return !get("used").isEmpty()||!get("extra").isEmpty()||!get("video").isEmpty()||!get("reset").isEmpty();}
     // Only accept a small fixed schema from the foreground browser. Never retain unrecognised fields.
@@ -64,9 +64,17 @@ final class Badge {
         String s=signal.optString("state","");
         if("out".equals(s)){state("out",now);return "需登录";}
         if("error".equals(s)){state("error",now);return "网络未连接";}
+        if(site==0&&signal.optBoolean("multi",false)){
+            state("unknown",now);put("multi","1",now);return "识别到多个账号，请打开当前账号的个人资料";
+        }
         boolean online="in".equals(s);
+        if("1".equals(get("multi"))){
+            if(!signal.optString("hint","").matches("[a-z0-9.+_-]{1,3}[*]{3}[a-z0-9.+_-]{0,2}@[a-z0-9.-]{1,64}[.][a-z]{2,15}"))
+                return "请先展开当前账号的邮箱资料";
+            values.remove("multi");values.remove("multiAt");
+        }
         if(!online&&!"unknown".equals(s))return "未确认登录";
-        boolean partial=signal.has("hint")||signal.has("name")||signal.has("avatar")||signal.has("user")||signal.has("used")||
+        boolean partial=signal.has("agent")||signal.has("hint")||signal.has("name")||signal.has("avatar")||signal.has("user")||signal.has("used")||
                 signal.has("extra")||signal.has("reset")||signal.has("video")||signal.has("box");
         if(!online&&!partial){
             if(!recent(now)&&!"out".equals(get("state")))state("unknown",now);
@@ -75,6 +83,9 @@ final class Badge {
         String hint=signal.optString("hint","");
         boolean goodHint=site==0&&hint.matches("[a-z0-9.+_-]{1,3}[*]{3}[a-z0-9.+_-]{0,2}@[a-z0-9.-]{1,64}[.][a-z]{2,15}");
         if(goodHint&&!get("hint").isEmpty()&&!get("hint").equals(hint))values=new JSONObject();
+        String agent=signal.optString("agent","");
+        boolean goodAgent=site==0&&agent.matches("[a-z0-9.+_-]{1,3}[*]{3}[a-z0-9.+_-]{0,2}@muse[.]ai");
+        if(goodAgent&&!get("agent").isEmpty()&&!get("agent").equals(agent))values=new JSONObject();
         String user=signal.optString("user","").trim();
         boolean goodUser=site==0&&user.matches("@?[\\p{L}\\p{N} _·.\\-]{1,32}")&&!user.matches(".*\\d{5}.*");
         if(goodUser&&!get("user").isEmpty()&&!get("user").equals(user)&&!goodHint)values=new JSONObject();
@@ -84,12 +95,13 @@ final class Badge {
             put("name",name,now);
         }
         if(goodHint)put("hint",hint,now);
+        if(goodAgent)put("agent",agent,now);
         if(goodUser)put("user",user,now);
         if(online)state("in",now);
         else if(!recent(now))state("unknown",now);
         if(site!=0)return "已确认登录";
         StringBuilder got=new StringBuilder();
-        if(goodUser||goodHint)got.append(" 账号");
+        if(goodUser||goodHint)got.append(" 账号");if(goodAgent)got.append(" Muse 邮箱");
         double used=signal.optDouble("used",-1);
         if(used>=0&&used<=100){
             double pct=Math.round(used*100)/100.0;

@@ -34,7 +34,7 @@ src=p.read_text()
 p.write_text(src[:src.index("        HttpsURLConnection c=")]+"        return Offline.call(path,bearer,data);\n    }\n"+src[src.index("    static String error"):])
 TRANSPORT
 cat >"$tmp/card/AndroidManifest.xml" <<'MANIFEST'
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="cn.starboard.deskplus" android:versionCode="34" android:versionName="test">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="cn.starboard.deskplus" android:versionCode="35" android:versionName="test">
 <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="35"/>
 <application android:allowBackup="false" android:theme="@style/Desk" android:label="Offline card tests">
 <activity android:name="cn.starboard.deskplus.Main" android:exported="true"/>
@@ -45,14 +45,14 @@ cat >"$tmp/card/AndroidManifest.xml" <<'MANIFEST'
 MANIFEST
 OUT="$tmp/qa-output" bash "$tmp/card/build.sh"
 "$bt/apksigner" sign --ks "$tmp/temp.p12" --ks-pass env:TEMP_PASS --out "$tmp/card.apk" "$tmp/qa-output/AiDesk-unsigned.apk"
-# Verify upgrading from the previous public 3.2 build signed with the same temporary certificate.
+# Verify upgrading from the previous public 3.3 build signed with the same temporary certificate.
 if test -n "${GITHUB_REPOSITORY:-}"; then
-    old=f57aef89a2e53fd52d3b7c532cc60d349a659315
+    old=32f361669ce73407dafcf3d899cc0b2ae100f53b
     mkdir -p "$tmp/v30"
     git fetch --quiet --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$old"
     git -C "$(git rev-parse --show-toplevel)" archive "$old" android-desk | tar -x -C "$tmp/v30"
     OUT="$tmp/old-release" bash "$tmp/v30/android-desk/build.sh"
-    grep -q "versionCode='32'" "$tmp/old-release/badging.txt"
+    grep -q "versionCode='33'" "$tmp/old-release/badging.txt"
     "$bt/apksigner" sign --ks "$tmp/temp.p12" --ks-pass env:TEMP_PASS --out "$tmp/previous.apk" "$tmp/old-release/AiDesk-unsigned.apk"
 fi
 unset TEMP_PASS
@@ -89,15 +89,15 @@ if test -f "$tmp/previous.apk"; then
   adb shell am start -W -n cn.starboard.aicards/cn.starboard.deskplus.Main
   sleep 2
   adb shell dumpsys package cn.starboard.aicards > "$tmp/v30info"
-  grep -q 'versionName=3.2' "$tmp/v30info"
+  grep -q 'versionName=3.3' "$tmp/v30info"
 fi
 adb install -r "$tmp/debug.apk"
 adb shell dumpsys package cn.starboard.aicards > "$tmp/v31info"
-grep -q 'versionName=3.3' "$tmp/v31info"
+grep -q 'versionName=3.4' "$tmp/v31info"
 if test -f "$tmp/previous.apk"; then
-  grep -q "name='cn.starboard.aicards' versionCode='33'" output/badging.txt
-  grep -q "application-label:'AI 工作台 3.3'" output/badging.txt
-  echo 'PASS Android 15 in-place upgrade 3.2 to 3.3 with matching test certificate' | tee output/upgrade.txt
+  grep -q "name='cn.starboard.aicards' versionCode='34'" output/badging.txt
+  grep -q "application-label:'AI 工作台 3.4'" output/badging.txt
+  echo 'PASS Android 15 in-place upgrade 3.3 to 3.4 with matching test certificate' | tee output/upgrade.txt
 fi
 adb shell am start -W -n cn.starboard.aicards/cn.starboard.deskplus.Main
 sleep 3
@@ -129,7 +129,7 @@ snap activation
 grep -q '激活工作台' "$tmp/ui.xml"
 grep -q '输入 20 位密钥' "$tmp/ui.xml"
 grep -q '输入对应密码' "$tmp/ui.xml"
-tap '版本 3.3'
+tap '版本 3.4'
 snap login
 grep -q '管理员登录' "$tmp/ui.xml"
 grep -q 'admin' "$tmp/ui.xml"
@@ -160,7 +160,7 @@ adb shell am force-stop cn.starboard.aicards
 adb shell am start -W -n cn.starboard.aicards/cn.starboard.deskplus.Main
 sleep 2
 snap simulated-activation
-tap '版本 3.3'
+tap '版本 3.4'
 snap simulated-manager
 tap '请输入密码'
 adb shell input text "$(openssl rand -hex 14)"
@@ -218,3 +218,4 @@ tap '密钥管理'
 snap simulated-reauth
 grep -q '管理员登录' "$tmp/ui.xml"
 echo 'PASS Android offline owner enter, messages, contacts, settings, admin re-entry requires login' | tee -a output/ui-checks.txt
+grep -q 'PASS app host and distinct' output/ui-checks.txt

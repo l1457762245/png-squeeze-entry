@@ -47,7 +47,7 @@ with sync_playwright() as pw:
  check('no quota from a public page',cn,u)
  check('profile hint masked before return','<span data-testid="account-email">sample09@example.test</span>',dict(yes,hint="sam***09@example.test"))
  check('no mail from article or chat',inside+'<article><span data-testid="account-email">sample09@example.test</span></article>',yes)
- check('ambiguous account switcher','<div data-testid="account-menu">abc@example.test xyz@example.test</div>'+cn,u)
+ check('ambiguous account switcher','<div data-testid="account-menu">abc@example.test xyz@example.test</div>'+cn,dict(u,multi=True))
  check('labelled assistant in header',inside+'<header><span aria-label="AI 名字：茉莉">M</span></header>',dict(yes,name='茉莉'))
  check('credit is not a count',inside+'<div role="alert">3 video credits remaining</div>',yes)
  check('strict logged out page','<button>Log in</button><div data-testid="profile-email">ignored@example.test</div>',{'state':'out'})
@@ -85,4 +85,25 @@ with sync_playwright() as pw:
  assert pick('name','name')=={'name':'松果'}
  assert pick('chat','name')==None and pick('input','name')==None
  print('PASS manual selection, email masking, nickname, chat and form exclusion')
+ app='https://app.muse.ai/'
+ agent='orbit44'+'@muse.ai'
+ dual='<div role="dialog"><h2>Settings</h2><div data-testid="account-email">river31@example.test</div><span data-testid="muse-email">'+agent+'</span><div>Weekly usage 42% used</div><span>视频剩余 0 次</span></div>'
+ pair=dict(yes,hint='riv***31@example.test',agent='orb***44@muse.ai',used=42,video=0)
+ check('application host distinguishes two labeled identities',dual,pair,origin=app)
+ check('www host same profile',dual,pair,origin='https://www.muse.ai/')
+ check('bare host same profile',dual,pair)
+ check('app host lookalike',dual,None,origin='https://app.muse.ai.example.test/')
+ check('app host on custom port',dual,None,origin='https://app.muse.ai:9104/')
+ check('untrusted subdomain remains excluded',dual,None,origin='https://nested.app.muse.ai/')
+ check('two login accounts cannot share a badge','<div role="menu"><span>river31@example.test</span><span>'+agent+'</span></div>'+cn,dict(u,multi=True),origin=app)
+ check('clashing masked values do not merge','<div role="menu"><span>alpha01@example.test</span><span>alpine01@example.test</span></div>'+cn,dict(u,multi=True))
+ check('explicit account picker takes precedence','<section data-testid="account-switcher">'+dual+'</section>',dict(u,multi=True))
+ check('non Muse domains have no agent identity exception',dual.replace('@muse.ai','@example.test'),dict(u,multi=True))
+ check('decline ambiguous pair during login',dual+'<header><button>登录</button></header>',dict(state='out'),origin=app)
+ check('agent email separate from login evidence','<span data-testid="muse-email">'+agent+'</span>',dict(u,agent='orb***44@muse.ai'))
+ check('account and agent field labels','<div role="dialog"><h2>设置</h2><span>登录邮箱：river31@example.test</span><span>Muse 邮箱：'+agent+'</span></div>',dict(yes,hint='riv***31@example.test',agent='orb***44@muse.ai'),origin=app)
+ check('weekly video availability visible label',inside+'<span aria-label="本周还可生成视频 5 次">额度</span>',dict(yes,video=5),origin=app)
+ check('zero video availability visible label',inside+'<span aria-label="还可生成视频 0 条">用量</span>',dict(yes,video=0),origin=app)
+ check('dual profile and visible photo',dual.replace('<h2>', '<img width="32" height="32" src="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2232%22 height=%2232%22%3E%3Ccircle cx=%2216%22 cy=%2216%22 r=%2215%22 fill=%22blue%22/%3E%3C/svg%3E"><h2>'),pair,origin=app,image=True)
+ check('hidden agent mailbox should not be returned',dual.replace('data-testid="muse-email"','hidden data-testid="muse-email"'),dict(yes,hint='riv***31@example.test',used=42,video=0),origin=app)
  browser.close()

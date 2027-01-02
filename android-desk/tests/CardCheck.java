@@ -43,7 +43,7 @@ public final class CardCheck extends Screen {
             sample="<meta name=viewport content='width=device-width'><header><button aria-label='Profile menu'>Sample</button>"
                 +"<span data-testid='muse-name'>松果</span><img alt='Muse avatar' src='data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2216%22 height=%2216%22%3E%3Ccircle cx=%228%22 cy=%228%22 r=%228%22 fill=%22blue%22/%3E%3C/svg%3E'></header>"
                 +"<section><h2>本周用量</h2>本周已用 31% · 额外词元 450 · 视频剩余 0 次 · 1月3日重置</section>";
-            web.loadDataWithBaseURL("https://muse.ai/","<meta name=viewport content='width=device-width,initial-scale=1'><header><button>Sign in</button></header>","text/html","UTF-8","https://muse.ai/");
+            web.loadDataWithBaseURL("https://app.muse.ai/","<meta name=viewport content='width=device-width,initial-scale=1'><header><button>Sign in</button></header>","text/html","UTF-8","https://app.muse.ai/");
             web.postDelayed(()->{
                 if(stage>=6)return;
                 android.util.Log.i("CardCheck","synthetic focus="+web.hasWindowFocus()+" url trusted="+Badge.allowed(0,web.getUrl())+" visible="+web.isShown());
@@ -66,10 +66,13 @@ public final class CardCheck extends Screen {
             android.util.Log.i("CardCheck","fixture step "+stage+" state="+b.get("state")+" avatar="+!b.get("avatar").isEmpty());
             if(stage==0&&"out".equals(b.get("state"))){
                 stage=1;changedAt=SystemClock.uptimeMillis();
-                replace("<header><div role='button' aria-label='我的账号'><div style='width:50px;height:50px;background-image:linear-gradient(90deg,red,blue)' role='img' aria-label='Your profile picture'></div><span>river31@example.test</span></div></header>");
+                replace("<header><div role='button' aria-label='我的账号'><div style='width:50px;height:50px;background-image:linear-gradient(90deg,red,blue)' role='img' aria-label='Your profile picture'></div><span data-testid='account-email'>river31@example.test</span><span data-testid='muse-email'>orbit44@muse.ai</span></div></header>");
             }else if(stage==1&&"in".equals(b.get("state"))){
                 want("riv***31@example.test".equals(b.account()),"foreground masked account");
                 want(textShown(banner.view,"在线")&&textShown(banner.view,b.account()),"native top banner");
+                want("orb***44@muse.ai".equals(b.get("agent")),"masked separate agent");
+                want(Badge.allowed(0,"https://app.muse.ai/")&&!Badge.allowed(0,"https://nested.app.muse.ai/")&&!Badge.allowed(0,"https://app.muse.ai:9443/"),"app host");
+                android.util.Log.i("CardCheck","PASS app host and distinct masked login and agent mailboxes");
                 long wait=SystemClock.uptimeMillis()-changedAt;
                 want(wait<3500,"SPA sign-in delay");
                 android.util.Log.i("CardCheck","PASS sign-in without reload and visible identity banner after "+wait+" ms");
@@ -86,7 +89,7 @@ public final class CardCheck extends Screen {
                 stage=4;
                 replace("<header><div role='button' aria-label='我的账号'><span>river32@example.test</span></div></header>");
             }else if(stage==4&&"riv***32@example.test".equals(b.account())){
-                want(!b.hasUsage()&&b.get("avatar").isEmpty(),"stale quota and image removed after switch");
+                want(!b.hasUsage()&&b.get("avatar").isEmpty()&&b.get("agent").isEmpty(),"stale quota and image removed after switch");
                 stage=5;replace("<header><button>登录</button></header>");
                 web.postDelayed(()->reader.beforeExit(()->{
                     try{
@@ -116,6 +119,12 @@ public final class CardCheck extends Screen {
         want("松果".equals(badge.get("name"))&&"31".equals(badge.get("used"))&&"450".equals(badge.get("extra"))&&"0".equals(badge.get("video"))&&"1月3日".equals(badge.get("reset")),"WebView fields");
         want(Badge.decode(badge.get("avatar"))!=null,"WebView thumbnail");
         want(badge.recent(time)&&!badge.recent(time-1)&&!badge.recent(time+120000)&&"待确认".equals(badge.status(time+120000,false))&&"网络断开".equals(badge.status(time,true)),"freshness");
+        Badge choice=Badge.load(badge.values.toString());
+        choice.apply(0,new JSONObject().put("state","unknown").put("multi",true),time+1);
+        choice.apply(0,new JSONObject().put("state","in").put("used",98),time+2);
+        want(!choice.recent(time+3)&&"31".equals(choice.get("used")),"ambiguous choice must suspend updates");
+        choice.apply(0,new JSONObject().put("state","in").put("hint","riv***31@example.test").put("used",13),time+4);
+        want(choice.recent(time+5)&&"13".equals(choice.get("used"))&&choice.get("multi").isEmpty(),"confirmed choice resumes updates");
         Badge copy=Badge.load(badge.values.toString());copy.apply(0,new JSONObject().put("state","out"),time+1);
         want("需登录".equals(copy.status(time,false))&&copy.get("avatar").isEmpty()&&copy.get("used").isEmpty()&&copy.get("video").isEmpty()&&copy.get("name").isEmpty(),"logout");
         Badge bad=new Badge();bad.apply(0,new JSONObject().put("state","in").put("used",120).put("video",-1).put("name","not@email.invalid").put("avatar","xxx").put("extra","null").put("reset","code").put("unrelated","ignored"),time);
@@ -163,7 +172,7 @@ public final class CardCheck extends Screen {
         want("abc***02@example.test".equals(check.hint())&&check.hideIdentity&&check.value("video").isEmpty()&&check.photoData().isEmpty()&&!check.heading().equals("A"),"account switch");
         root.removeAllViews();web.destroy();
         ScrollView list=new ScrollView(this);LinearLayout grid=stack();pad(grid,12,10,12,10);list.addView(grid);root.addView(list,stretch());
-        grid.addView(label("PASS 7 slots / 3.3",14,INK,true));gap(grid,6);
+        grid.addView(label("PASS 7 slots / 3.4",14,INK,true));gap(grid,6);
         for(int i=1;i<=7;i++)for(Member m:db.members)if(m.site==0&&m.number==i){
             AccountTile card=new AccountTile(this,m,true,false,false,()->{},()->{},()->{},()->{});
             grid.addView(card.root,lp(M,W));gap(grid,8);

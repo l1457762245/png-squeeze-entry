@@ -38,8 +38,8 @@ public final class Main extends Screen {
         activation(Auth.load(this).isEmpty()?"":"正在检查授权…");
     }
     private TextView versionButton(){
-        TextView version=button("版本 3.3",ACCENT,0,v->startActivity(new Intent(this,Manager.class)));
-        version.setTextSize(14);version.setContentDescription("版本 3.3 · 管理员登录");
+        TextView version=button("版本 3.4",ACCENT,0,v->startActivity(new Intent(this,Manager.class)));
+        version.setTextSize(14);version.setContentDescription("版本 3.4 · 管理员登录");
         return version;
     }
     private TextView authHint;
@@ -145,7 +145,7 @@ public final class Main extends Screen {
         if(tab==0){
             LinearLayout brand=row();
             brand.addView(line("工作台",18,0xff131929,true));sep(brand,4);
-            TextView version=versionButton();version.setText("3.3");version.setTextColor(BLUE);version.setTextSize(12);
+            TextView version=versionButton();version.setText("3.4");version.setTextColor(BLUE);version.setTextSize(12);
             version.setMinHeight(0);pad(version,0,0,0,0);brand.addView(version,lp(28,36));
             brand.setOnClickListener(v->version.performClick());header.addView(brand,flex());
             header.addView(tool(3,"分配任务",()->show(1)),lp(32,33));sep(header,6);
@@ -202,7 +202,7 @@ public final class Main extends Screen {
         option("工作台授权","已激活",this::licenseMenu);
         option("账号同步",autoCards()?"已开启":"未开启",()->syncChoice(()->show(5),true));
         option("分配任务","选择成员",()->show(1));option("任务列表",db.pending()+" 项待办",()->show(2));
-        option("使用说明","版本 3.3",this::help);
+        option("使用说明","版本 3.4",this::help);
     }
     private void contacts(){
         option("创建群聊",db.groups.size()+" 个群聊",()->editGroup(null));
@@ -374,6 +374,8 @@ public final class Main extends Screen {
         StringBuilder t=new StringBuilder();
         t.append(m.tag()).append("  ·  ").append(m.hideIdentity?"待重新确认":m.title).append("\n");
         if(!m.hint().isEmpty())t.append("网页账号  ").append(m.hint()).append("\n");
+        if(!m.badge.get("agent").isEmpty()&&!m.hint().equals(m.badge.get("agent")))t.append("Muse 邮箱  ").append(m.badge.get("agent")).append("\n");
+        if("1".equals(m.badge.get("multi")))t.append("同时出现多个账号，已暂停更新。请点开当前账号的资料。\n");
         if(m.hideIdentity)t.append("检测到账号变化，原名字和头像已隐藏。点头像重新确认。\n");
         if(!m.badge.get("name").isEmpty())t.append("网页 AI 名字  ").append(m.badge.get("name")).append("\n");
         String last=m.badge.get("state");
@@ -966,7 +968,7 @@ public final class Main extends Screen {
     }
 
     private void help(){
-        info("使用说明  ·  3.3","1　独立登录\n首页卡片是账号位置。首次点开时，在官网核对域名、登录。点左侧头像可以改名字和照片，在网页顶部点名字也能直接改名。点「选取」可从当前网页手选头像或账号。开启卡片同步后只检查当前打开的官网。绿点表示两分钟内确认过登录，灰点表示待确认，橙点提示需要登录或网络异常。点额度查时间和手动记录。长按可更改备注，最多添加 32 个位置。网站可能要求重新验证。\n\n"+
+        info("使用说明  ·  3.4","1　独立登录\n首页卡片是账号位置。首次点开时，在官网核对域名、登录。点左侧头像可以改名字和照片，在网页顶部点名字也能直接改名。点「选取」可从当前网页手选头像或账号。开启卡片同步后只检查当前打开的官网。绿点表示两分钟内确认过登录，灰点表示待确认，橙点提示需要登录或网络异常。点额度查时间和手动记录。长按可更改备注，最多添加 32 个位置。网站可能要求重新验证。\n\n"+
             "2　轻量切换\n只加载当前网页，切换前请先保存网页里未发送的文字。VPN 分应用时请检查是否包含 AI 工作台。本应用不提供网络代理。\n\n"+
             "3　分配任务\n点首页右上角喇叭或「我 → 分配任务」写指令、选择成员，可单独设置职责。到「任务」点「复制并打开」，长按网页输入框粘贴并自己发送。群聊网页模式需逐个确认发送和回贴回复。API 模式仅向已配置的成员发送本次任务和对应分工，按平台计费。\n\n"+
             "4　登录受限\n部分第三方登录不支持内置网页。可使用网站提供的邮箱登录，或从网页菜单打开外部浏览器。外部登录不与卡片共享。\n\n"+
